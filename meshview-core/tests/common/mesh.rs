@@ -383,6 +383,13 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
         answers.push(untimed(nodes));
     }
     answers.push(get("/api/v1/nodes/facets".into()).await);
+    // The repeater on its own, and what it is proven to have sent.
+    let repeater = public_hex(&key(3)).to_lowercase();
+    answers.push(untimed(get(format!("/api/v1/nodes/{repeater}")).await));
+    let mut sent = get(format!("/api/v1/packets?from={repeater}")).await;
+    let packets = sent["packets"].as_array_mut().unwrap();
+    packets.sort_by_key(|packet| packet["id"].as_str().unwrap().to_string());
+    answers.push(untimed(sent));
     answers
 }
 

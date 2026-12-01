@@ -34,6 +34,8 @@
 .seen-table .c-path { min-width:200px; }
 .hop { display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:1px 7px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-xs); font-size:12px; white-space:nowrap; }
 .hop .hop-hash { font-family:var(--mesh-mono); color:var(--mesh-muted); }
+a.hop { color:var(--mesh-text); text-decoration:none; }
+a.hop:hover { border-color:var(--mesh-primary); color:var(--mesh-primary); }
 .hop.is-unknown { color:var(--mesh-muted); border-style:dashed; }
 .hop.is-ambiguous { border-style:dotted; }
 .hop-arrow { color:var(--mesh-muted); margin-right:6px; }
@@ -88,8 +90,8 @@
     </section>
 </div>
 
+<script src="/static/packet-what.js"></script>
 <script>
-const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor"};
 const ROUTE_NAMES = {
     FLOOD: "Flood",
     DIRECT: "Direct",
@@ -130,7 +132,7 @@ function described(pkt) {
     case "ADVERT":
         to = all;
         if (d.verified) {
-            from = `${escapeHtml(d.node.name || d.node.public_key.slice(0, 8))} ${mono(d.node.public_key.slice(0, 8))}`;
+            from = `<a href="/node/${encodeURIComponent(d.node.public_key)}">${escapeHtml(d.node.name || d.node.public_key.slice(0, 8))}</a> ${mono(d.node.public_key.slice(0, 8))}`;
             if (d.node.lat != null) location = `${decimal(d.node.lat, 6)}, ${decimal(d.node.lon, 6)}`;
         }
         payload = JSON.stringify(d, null, 2);
@@ -183,7 +185,7 @@ function described(pkt) {
 function hopChip(hop) {
     const nodes = hop.nodes || [];
     if (nodes.length === 1) {
-        return `<span class="hop" title="${escapeHtml(nodes[0].public_key)}">${escapeHtml(nodeLabel(nodes[0]))} <span class="hop-hash">${escapeHtml(hop.hash)}</span></span>`;
+        return `<a class="hop" href="/node/${encodeURIComponent(nodes[0].public_key)}" title="${escapeHtml(nodes[0].public_key)}">${escapeHtml(nodeLabel(nodes[0]))} <span class="hop-hash">${escapeHtml(hop.hash)}</span></a>`;
     }
     if (nodes.length > 1) {
         const names = nodes.map(nodeLabel).join(", ");
@@ -264,7 +266,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         [MeshI18n.t("From Node"), said.from],
         [MeshI18n.t("To Node"), said.to],
         [MeshI18n.t("Channel"), said.channel],
-        [MeshI18n.t("Type"), `<span class="port-tag" style="--port-color:#245ea8">${escapeHtml(pkt.type)}</span>`],
+        [MeshI18n.t("Type"), typeTag(pkt.type)],
         [MeshI18n.t("Payload"), `<pre>${escapeHtml(said.payload)}</pre>`, true],
     ];
     if (said.location) rows.push([MeshI18n.t("Location"), said.location]);

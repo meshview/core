@@ -28,6 +28,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(packets::packet))
         .routes(routes!(nodes::nodes))
         .routes(routes!(nodes::facets))
+        .routes(routes!(nodes::node))
 }
 
 /// The routes outside any version, at their own full paths.

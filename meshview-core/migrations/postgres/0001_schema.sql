@@ -10,10 +10,12 @@ CREATE TABLE packet (
 	payload_version SMALLINT NOT NULL,
 	raw BYTEA NOT NULL,
 	first_seen_us BIGINT NOT NULL,
+	from_node_id BIGINT,
 	PRIMARY KEY (id)
 );
 CREATE INDEX idx_packet_first_seen_us ON packet (first_seen_us);
 CREATE INDEX idx_packet_payload_type_first_seen_us ON packet (payload_type, first_seen_us);
+CREATE INDEX idx_packet_from_node_id_first_seen_us ON packet (from_node_id, first_seen_us);
 
 CREATE TABLE node (
 	id BIGSERIAL NOT NULL,

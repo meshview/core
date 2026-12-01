@@ -9,6 +9,9 @@
 -- `raw` is the first copy received, byte for byte. What else there is to know
 -- of the packet is read from it; the type and route are columns only because
 -- the pages filter by them.
+--
+-- `from_node_id` is the node that sent it, when the packet proves it: an advert
+-- whose signature holds. Who sent any other is not in it, or not provably.
 CREATE TABLE packet (
 	id BIGINT NOT NULL,
 	payload_type SMALLINT NOT NULL,
@@ -16,10 +19,12 @@ CREATE TABLE packet (
 	payload_version SMALLINT NOT NULL,
 	raw BLOB NOT NULL,
 	first_seen_us BIGINT NOT NULL,
+	from_node_id BIGINT,
 	PRIMARY KEY (id)
 );
 CREATE INDEX idx_packet_first_seen_us ON packet (first_seen_us);
 CREATE INDEX idx_packet_payload_type_first_seen_us ON packet (payload_type, first_seen_us);
+CREATE INDEX idx_packet_from_node_id_first_seen_us ON packet (from_node_id, first_seen_us);
 
 -- A node: anything with a public key, which is its identity. Name, type and
 -- position are only ever written from an advert whose signature holds and

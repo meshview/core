@@ -232,6 +232,16 @@ impl Reader {
         on!(self, node_types(since_us))
     }
 
+    /// One node, with what it says of itself as an observer if it is one.
+    pub async fn node(&self, public_key: &[u8]) -> Result<Option<NodeDetail>> {
+        on!(self, node(public_key))
+    }
+
+    /// How many packets a node sent, and as an observer heard, since a time.
+    pub async fn node_counts(&self, public_key: &[u8], since_us: i64) -> Result<(i64, i64)> {
+        on!(self, node_counts(public_key, since_us))
+    }
+
     /// The nodes with these public keys.
     pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
         on!(self, nodes_by_key(keys))
@@ -262,6 +272,8 @@ pub struct PacketQuery {
     pub payload_type: Option<i64>,
     /// Only those this observer, by its public key, heard.
     pub observer_key: Option<Vec<u8>>,
+    /// Only those this node, by its public key, is proven to have sent.
+    pub from_key: Option<Vec<u8>>,
 }
 
 /// A packet, with the channel message it carries when one was read.
@@ -366,6 +378,36 @@ pub struct NodeListRow {
     /// The latest of its last advert, and, an observer, its last status and
     /// packet.
     pub last_seen_us: i64,
+}
+
+/// A node, all of it.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct NodeDetail {
+    pub public_key: Vec<u8>,
+    pub node_type: Option<i64>,
+    /// Its advert's name, and an observer's own.
+    pub name: Option<String>,
+    pub observer_name: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub observer_lat: Option<f64>,
+    pub observer_lon: Option<f64>,
+    pub first_seen_us: i64,
+    pub last_advert_us: Option<i64>,
+    /// 1 when it is an observer, and then what it says of itself.
+    pub is_observer: i64,
+    pub region: Option<String>,
+    pub model: Option<String>,
+    pub firmware_version: Option<String>,
+    pub client_version: Option<String>,
+    pub freq_mhz: Option<f64>,
+    pub bw_khz: Option<f64>,
+    pub sf: Option<i64>,
+    pub cr: Option<i64>,
+    pub repeat: Option<bool>,
+    pub last_status_us: Option<i64>,
+    pub last_packet_us: Option<i64>,
+    pub offline_us: Option<i64>,
 }
 
 /// A node, as the pages name it.

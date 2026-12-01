@@ -353,6 +353,13 @@ impl Store {
             }
         };
         let node = self.node(tx, advert.public_key, now).await?;
+        // Its author is proven by its signature, whether or not it is taken.
+        tx.execute(
+            "UPDATE packet SET from_node_id = ? WHERE id = ?",
+            &[Arg::Int(node), Arg::Int(packet_id)],
+        )
+        .await
+        .context("recording who sent the advert")?;
         let last = tx
             .integers(
                 "SELECT COALESCE(advert_ts, -1) FROM node WHERE id = ?",

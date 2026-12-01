@@ -148,5 +148,11 @@
   "When it was first heard of, in microseconds.": "Cuándo se oyó de él por primera vez, en microsegundos.",
   "When it was last heard of: its last advert taken or, an observer, what it last published.": "Cuándo se oyó de él por última vez: su último advert aceptado o, un observador, lo último que publicó.",
   "Whether it publishes what it hears.": "Si publica lo que oye.",
-  "`search` looks for a piece of the name, in any case, or the start of the public key, in hexadecimal.": "`search` busca un trozo del nombre, en mayúsculas o minúsculas, o el comienzo de la clave pública, en hexadecimal."
+  "`search` looks for a piece of the name, in any case, or the start of the public key, in hexadecimal.": "`search` busca un trozo del nombre, en mayúsculas o minúsculas, o el comienzo de la clave pública, en hexadecimal.",
+  "No such node": "No existe ese nodo",
+  "Node": "Nodo",
+  "One node, by its public key in hexadecimal: what its adverts say, and, an observer, what it says of itself, and how much it sent and heard in the latest 24 hours.": "Un nodo, por su clave pública en hexadecimal: lo que dicen sus adverts y, si es un observador, lo que dice de sí mismo, y cuánto envió y oyó en las últimas 24 horas.",
+  "Only packets this node is proven to have sent, by its public key in hexadecimal: its adverts.": "Solo los paquetes que se sabe con certeza que envió este nodo, por su clave pública en hexadecimal: sus adverts.",
+  "The node": "El nodo",
+  "The node's public key, in hexadecimal.": "La clave pública del nodo, en hexadecimal."
 }

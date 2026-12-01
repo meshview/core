@@ -9,7 +9,7 @@ use crate::db::{NodeListRow, NodeQuery, NodeSort};
 use crate::meshcore::{self, to_hex};
 use crate::state::AppState;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use serde::Serialize;
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -207,6 +207,84 @@ pub async fn facets(
         })
         .collect();
     Ok(Json(json!({"facets": {"type": types}})))
+}
+
+/// Node
+///
+/// One node, by its public key in hexadecimal: what its adverts say, and, an
+/// observer, what it says of itself, and how much it sent and heard in the
+/// latest 24 hours.
+#[utoipa::path(
+    get,
+    path = "/nodes/{key}",
+    tag = "nodes",
+    params(("key" = String, Path, description = "The node's public key, in hexadecimal.")),
+    responses(
+        (status = 200, description = "The node", body = Object),
+        (status = 404, description = "No such node", body = ErrorBody),
+        (status = 500, description = "It could not be read", body = ErrorBody),
+    )
+)]
+pub async fn node(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let key = meshcore::from_hex(&key)
+        .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
+        .ok_or_else(|| ApiError::not_found("No such node"))?;
+    let db = state.db()?;
+    let failed = |e| ApiError::internal("Failed to fetch the node", &e);
+    let node = db
+        .node(&key)
+        .await
+        .map_err(failed)?
+        .ok_or_else(|| ApiError::not_found("No such node"))?;
+    let (sent_24h, heard_24h) = db
+        .node_counts(&key, super::now_us() - MICROS_PER_DAY)
+        .await
+        .map_err(failed)?;
+    let observer = (node.is_observer != 0).then(|| {
+        json!({
+            "name": node.observer_name,
+            "region": node.region,
+            "lat": node.observer_lat,
+            "lon": node.observer_lon,
+            "model": node.model,
+            "firmware_version": node.firmware_version,
+            "client_version": node.client_version,
+            "radio": node.freq_mhz.map(|freq| json!({
+                "freq_mhz": freq,
+                "bw_khz": node.bw_khz,
+                "sf": node.sf,
+                "cr": node.cr,
+            })),
+            "repeat": node.repeat,
+            "last_status_us": node.last_status_us,
+            "last_packet_us": node.last_packet_us,
+            "offline_us": node.offline_us,
+            "heard_24h": heard_24h,
+        })
+    });
+    let last_seen_us = [
+        node.last_advert_us,
+        node.last_status_us,
+        node.last_packet_us,
+    ]
+    .into_iter()
+    .flatten()
+    .max();
+    Ok(Json(json!({
+        "public_key": to_hex(&node.public_key),
+        "name": node.name,
+        "type": node.node_type.map(|code| meshcore::node_type_name(code as u8)),
+        "lat": node.lat,
+        "lon": node.lon,
+        "first_seen_us": node.first_seen_us,
+        "last_advert_us": node.last_advert_us,
+        "last_seen_us": last_seen_us,
+        "adverts_24h": sent_24h,
+        "observer": observer,
+    })))
 }
 
 #[cfg(test)]

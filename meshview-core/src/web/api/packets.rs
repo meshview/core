@@ -114,6 +114,7 @@ pub struct Packets {
         ("since" = Option<i64>, Query, description = "Only packets first heard after this time, in microseconds."),
         ("type" = Option<String>, Query, description = "Only packets of this payload type, by its name, such as `ADVERT`, or its number."),
         ("observer" = Option<String>, Query, description = "Only packets this observer heard, by its public key in hexadecimal."),
+        ("from" = Option<String>, Query, description = "Only packets this node is proven to have sent, by its public key in hexadecimal: its adverts."),
     ),
     responses(
         (status = 200, description = "The packets", body = Packets),
@@ -136,14 +137,15 @@ pub async fn packets(
             || ApiError::bad_request(format!("Unknown packet type: {text}")),
         )?)),
     };
-    let observer_key = match params.text("observer") {
-        None => None,
-        Some(text) => Some(
-            meshcore::from_hex(text)
-                .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
-                .ok_or_else(|| ApiError::bad_request("observer must be a public key in hex"))?,
-        ),
+    let key = |name: &str| match params.text(name) {
+        None => Ok(None),
+        Some(text) => meshcore::from_hex(text)
+            .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
+            .map(Some)
+            .ok_or_else(|| ApiError::bad_request(format!("{name} must be a public key in hex"))),
     };
+    let observer_key = key("observer")?;
+    let from_key = key("from")?;
 
     let db = state.db()?;
     let failed = |e| ApiError::internal("Failed to fetch packets", &e);
@@ -154,6 +156,7 @@ pub async fn packets(
             after_us,
             payload_type,
             observer_key,
+            from_key,
         })
         .await
         .map_err(failed)?;

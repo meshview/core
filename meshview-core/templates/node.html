@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block leaflet %}{% include "leaflet.html" %}{% endblock %}
+{% block body_class %}mesh-data-page mesh-node-page{% endblock %}
+
+{% block css %}
+{% include "data-page-styles.html" %}
+<style>
+.node-info { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; font-size:13px; }
+.node-info-col { position:relative; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); padding:16px 20px; overflow-wrap:anywhere; }
+/* Each fact a line: its label, muted, and its value at the right. */
+.node-info-col > div { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:6px 0; }
+.node-info-col > div + div { border-top:1px solid var(--mesh-border-soft); }
+.node-info-col > div > strong { flex-shrink:0; color:var(--mesh-muted); font-weight:500; }
+.node-info-col > div > span { min-width:0; text-align:right; font-weight:500; }
+.node-info-col .is-mono { font-family:var(--mesh-mono); font-size:12.5px; }
+.node-info-col .muted { color:var(--mesh-muted); font-weight:400; }
+/* Loading: in the middle of the room under the card's heading. */
+.node-info-loading { position:absolute; inset:52px 0 0; display:flex; align-items:center; justify-content:center; margin:0; color:var(--mesh-muted); }
+.node-info:not(.is-ready) .node-info-col > div { visibility:hidden; }
+.node-info.is-ready .node-info-loading { display:none; }
+.node-info-col h2 { display:flex; align-items:center; gap:8px; margin:0 0 6px; padding-bottom:10px; border-bottom:1px solid var(--mesh-border); color:var(--mesh-text); font-size:15px; font-weight:650; }
+.node-info-col h2 .ti { color:var(--mesh-primary); font-size:18px; }
+.node-key { font-family:var(--mesh-mono); font-size:12px; word-break:break-all; }
+#map { position:relative; }
+.map-dot { width:16px; height:16px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.35); background:#e33; }
+.map-dot.is-said { background:#245ea8; }
+.filter-container { display:flex; gap:10px; flex-wrap:wrap; padding:12px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); margin-bottom:18px; }
+.packet-filter-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.packet-table .c-id a { font-family:var(--mesh-mono); font-size:12.5px; }
+.packet-table .c-time { white-space:nowrap; }
+.what-muted { color:var(--mesh-muted); }
+.what-hash { font-family:var(--mesh-mono); font-size:12.5px; }
+.what-channel { font-weight:600; }
+/* As cards: the type and the time, then what it says, then its id. */
+.mesh-node-page .packet-table.card-table.is-cards tr.packet-row { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"type time" "what what" "id id"; }
+.mesh-node-page .card-table.is-cards .c-type { grid-area:type; }
+.mesh-node-page .card-table.is-cards .c-time { grid-area:time; justify-self:end; }
+.mesh-node-page .card-table.is-cards .c-what { grid-area:what; min-width:0; }
+.mesh-node-page .card-table.is-cards .c-id { grid-area:id; }
+@media(max-width:1199px) { .node-info { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:700px) {
+    .node-info { grid-template-columns:minmax(0,1fr); gap:10px; }
+    #node-packets { gap:8px; }
+    #node-packets select { flex:1 1 0; min-width:0; }
+}
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="container">
+<header class="data-heading is-compact"><div class="data-title"><h1><span id="nodeLabel">{{ "Node details" | tr }}</span></h1></div><div class="data-actions"><a class="mesh-button" href="/nodelist">{{ "All nodes" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div></header>
+
+    <div id="node-info" class="node-info">
+        <section class="node-info-col" aria-labelledby="node-info-heading-0">
+            <h2 id="node-info-heading-0"><span class="ti ti-id" aria-hidden="true"></span> {{ "Identity" | tr }}</h2>
+            <p class="node-info-loading is-loading">{{ "Loading..." | tr }}</p>
+            <div><strong>{{ "Name" | tr }}</strong> <span id="info-name">—</span></div>
+            <div><strong>{{ "Prefix in paths" | tr }}</strong> <span id="info-prefix" class="is-mono">—</span></div>
+            <div><strong>{{ "Public key" | tr }}</strong> <span id="info-key" class="node-key">—</span></div>
+        </section>
+        <section class="node-info-col" aria-labelledby="node-info-heading-1">
+            <h2 id="node-info-heading-1"><span class="ti ti-cpu" aria-hidden="true"></span> {{ "Device & network" | tr }}</h2>
+            <p class="node-info-loading is-loading">{{ "Loading..." | tr }}</p>
+            <div><strong>{{ "Type" | tr }}</strong> <span id="info-type">—</span></div>
+            <div><strong>{{ "Observer" | tr }}</strong> <span id="info-observer">—</span></div>
+            <div data-observer hidden><strong>{{ "Hardware Model" | tr }}</strong> <span id="info-model">—</span></div>
+            <div data-observer hidden><strong>{{ "Firmware" | tr }}</strong> <span id="info-firmware">—</span></div>
+            <div data-observer hidden><strong>{{ "Radio" | tr }}</strong> <span id="info-radio">—</span></div>
+            <div data-observer hidden><strong>{{ "Repeats" | tr }}</strong> <span id="info-repeat">—</span></div>
+        </section>
+        <section class="node-info-col" aria-labelledby="node-info-heading-2">
+            <h2 id="node-info-heading-2"><span class="ti ti-map-pin" aria-hidden="true"></span> {{ "Location" | tr }}</h2>
+            <p class="node-info-loading is-loading">{{ "Loading..." | tr }}</p>
+            <div><strong>{{ "Latitude" | tr }}</strong> <span id="info-lat" class="is-mono">—</span></div>
+            <div><strong>{{ "Longitude" | tr }}</strong> <span id="info-lon" class="is-mono">—</span></div>
+            <div><strong>{{ "From" | tr }}</strong> <span id="info-position-source">—</span></div>
+        </section>
+        <section class="node-info-col" aria-labelledby="node-info-heading-3">
+            <h2 id="node-info-heading-3"><span class="ti ti-activity" aria-hidden="true"></span> {{ "Activity" | tr }}</h2>
+            <p class="node-info-loading is-loading">{{ "Loading..." | tr }}</p>
+            <div><strong>{{ "First Update" | tr }}</strong> <span id="info-first">—</span></div>
+            <div><strong>{{ "Last Update" | tr }}</strong> <span id="info-last">—</span></div>
+            <div><strong>{{ "Adverts (24h)" | tr }}</strong> <span id="info-adverts">—</span></div>
+            <div data-observer hidden><strong>{{ "Packets heard (24h)" | tr }}</strong> <span id="info-heard">—</span></div>
+        </section>
+    </div>
+
+    <div id="map" hidden></div>
+
+    <div id="node-packets" class="filter-container">
+        <select id="packet_since" class="mesh-select" aria-label="{{ "Packet time range" | tr }}">
+            <option value="">{{ "All time" | tr }}</option>
+            <option value="3600">{{ "Last hour" | tr }}</option>
+            <option value="21600">{{ "Last 6 hours" | tr }}</option>
+            <option value="86400">{{ "Last 24 hours" | tr }}</option>
+            <option value="172800">{{ "Last 2 days" | tr }}</option>
+            <option value="259200" selected>{{ "Last 3 days" | tr }}</option>
+            <option value="432000">{{ "Last 5 days" | tr }}</option>
+            <option value="604800">{{ "Last 7 days" | tr }}</option>
+        </select>
+        <select id="packet_kind" class="mesh-select" aria-label="{{ "Which packets" | tr }}" hidden>
+            <option value="from">{{ "Sent by it" | tr }}</option>
+            <option value="observer">{{ "Heard by it" | tr }}</option>
+        </select>
+        <div class="packet-filter-actions">
+            <button type="button" class="chart-tool" id="export-packets" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+        </div>
+    </div>
+
+    <div class="data-table-wrap" role="region" aria-label="{{ "Node packet table" | tr }}" tabindex="0">
+    <table class="packet-table card-table" data-cards-below="900">
+        <thead>
+            <tr>
+                <th>{{ "Time" | tr }}</th>
+                <th>{{ "Packet" | tr }}</th>
+                <th>{{ "What it says" | tr }}</th>
+                <th>{{ "Type" | tr }}</th>
+            </tr>
+        </thead>
+        <tbody id="packet_list"><tr class="packet-loading"><td colspan="4" class="data-empty"><span class="is-loading">{{ "Loading..." | tr }}</span></td></tr></tbody>
+    </table>
+    </div>
+</div>
+
+<script src="/static/packet-what.js"></script>
+<script>
+const key = decodeURIComponent(location.pathname.split("/").pop()).toLowerCase();
+let node = null;
+let shownPackets = [];
+
+const yesNo = value => value == null ? "—" : value ? MeshI18n.t("Yes") : MeshI18n.t("No");
+
+function formatDateTime(us) {
+    if (!us) return "—";
+    const date = new Date(us / 1000);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.language);
+}
+
+function formatTime(us) {
+    const date = new Date(Number(us) / 1000);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.language, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+}
+
+function set(id, html) {
+    document.getElementById(id).innerHTML = html;
+}
+
+function fillInfo() {
+    const name = node.name || node.observer?.name;
+    document.getElementById("nodeLabel").textContent = name || node.public_key.slice(0, 8);
+    document.title = `${name || node.public_key.slice(0, 8)} · ${document.title}`;
+    set("info-name", name
+        ? `${escapeHtml(name)}${!node.name ? ` <span class="muted">· ${MeshI18n.h("as it says")}</span>` : ""}`
+        : "—");
+    // How the paths name it, by the sizes hashes come in.
+    set("info-prefix", [2, 4, 6].map(n => escapeHtml(node.public_key.slice(0, n))).join(" · "));
+    set("info-key", escapeHtml(node.public_key));
+
+    set("info-type", node.type ? MeshI18n.h(NODE_TYPES[node.type] || node.type) : "—");
+    set("info-observer", escapeHtml(yesNo(!!node.observer)));
+    const observer = node.observer;
+    document.querySelectorAll("[data-observer]").forEach(el => { el.hidden = !observer; });
+    if (observer) {
+        set("info-model", escapeHtml(observer.model || "—"));
+        set("info-firmware", escapeHtml(observer.firmware_version || observer.client_version || "—"));
+        const radio = observer.radio;
+        set("info-radio", radio
+            ? escapeHtml(`${radio.freq_mhz.toFixed(3)} MHz · BW ${radio.bw_khz} kHz · SF${radio.sf} · CR${radio.cr}`)
+            : "—");
+        set("info-repeat", escapeHtml(yesNo(observer.repeat)));
+        set("info-heard", escapeHtml(String(observer.heard_24h)));
+    }
+
+    // Its position: its advert's, signed, or failing that what it says of itself.
+    const lat = node.lat ?? observer?.lat;
+    const lon = node.lon ?? observer?.lon;
+    set("info-lat", lat != null ? lat.toFixed(6) : "—");
+    set("info-lon", lon != null ? lon.toFixed(6) : "—");
+    set("info-position-source", node.lat != null
+        ? MeshI18n.h("Its advert")
+        : lat != null ? MeshI18n.h("What it says, as an observer") : "—");
+
+    set("info-first", escapeHtml(formatDateTime(node.first_seen_us)));
+    set("info-last", escapeHtml(formatDateTime(node.last_seen_us)));
+    set("info-adverts", escapeHtml(String(node.adverts_24h)));
+    document.getElementById("node-info").classList.add("is-ready");
+
+    if (lat != null && lon != null) {
+        const mapDiv = document.getElementById("map");
+        mapDiv.hidden = false;
+        const map = L.map("map");
+        meshTileLayer().addTo(map);
+        const icon = L.divIcon({
+            html: `<div class="map-dot${node.lat == null ? " is-said" : ""}"></div>`,
+            className: "", iconSize: [20, 20], iconAnchor: [10, 10],
+        });
+        L.marker([lat, lon], {icon}).bindTooltip(escapeHtml(name || "")).addTo(map);
+        map.setView([lat, lon], 12);
+    }
+}
+
+async function loadPackets() {
+    const body = document.getElementById("packet_list");
+    const url = new URL("/api/v1/packets", location.origin);
+    url.searchParams.set("limit", 500);
+    url.searchParams.set(document.getElementById("packet_kind").value, node.public_key);
+    const since = document.getElementById("packet_since").value;
+    if (since) url.searchParams.set("since", (Date.now() - since * 1000) * 1000);
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        shownPackets = (await res.json()).packets || [];
+    } catch (err) {
+        console.error("Packets fetch failed:", err);
+        body.innerHTML = `<tr><td colspan="4" class="data-empty">${MeshI18n.h("Could not load the packets.")}</td></tr>`;
+        return;
+    }
+    body.innerHTML = shownPackets.length
+        ? shownPackets.map(pkt => `
+            <tr class="packet-row">
+                <td class="c-time">${escapeHtml(formatTime(pkt.first_seen_us))}</td>
+                <td class="c-id"><a href="/packet/${encodeURIComponent(pkt.id)}">${escapeHtml(pkt.id)}</a></td>
+                <td class="c-what">${what(pkt)}</td>
+                <td class="c-type">${typeTag(pkt.type)}</td>
+            </tr>`).join("")
+        : `<tr><td colspan="4" class="data-empty">${MeshI18n.h("No packets in this period.")}</td></tr>`;
+}
+
+function exportPackets() {
+    const rows = [[MeshI18n.t("Time"), MeshI18n.t("Packet"), MeshI18n.t("Type")]];
+    for (const pkt of shownPackets) {
+        rows.push([new Date(pkt.first_seen_us / 1000).toISOString(), pkt.id, pkt.type]);
+    }
+    const blob = new Blob(["\uFEFF" + csvFromRows(rows)], {type: "text/csv;charset=utf-8"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `packets-${node.public_key.slice(0, 8)}.csv`;
+    a.click();
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+    try {
+        const res = await fetch(`/api/v1/nodes/${encodeURIComponent(key)}`);
+        if (res.status === 404) {
+            document.getElementById("nodeLabel").textContent = MeshI18n.t("Node not found");
+            document.getElementById("node-info").hidden = true;
+            document.getElementById("node-packets").hidden = true;
+            document.getElementById("packet_list").innerHTML = "";
+            return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        node = await res.json();
+    } catch (err) {
+        console.error("Node fetch failed:", err);
+        return;
+    }
+    fillInfo();
+    // An observer's packets are also those it heard; another node's, only what it sent.
+    const kind = document.getElementById("packet_kind");
+    kind.hidden = !node.observer;
+    if (node.observer) kind.value = "observer";
+    kind.addEventListener("change", loadPackets);
+    document.getElementById("packet_since").addEventListener("change", loadPackets);
+    document.getElementById("export-packets").addEventListener("click", exportPackets);
+    loadPackets();
+});
+</script>
+{% endblock %}

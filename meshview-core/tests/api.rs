@@ -48,6 +48,15 @@ async fn the_packets_are_answered_as_read() {
         nodes[7]["facets"]["type"],
         json!([{"value": "repeater", "count": 1}])
     );
+    // The repeater: its last advert taken, and the two it signed, not the forged one.
+    let repeater = &nodes[8];
+    assert_eq!(repeater["name"], "Monte Faro");
+    assert_eq!(repeater["type"], "repeater");
+    assert_eq!(repeater["observer"], json!(null));
+    assert_eq!(repeater["adverts_24h"], 2);
+    let sent = nodes[9]["packets"].as_array().unwrap();
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|packet| packet["type"] == "ADVERT"));
     assert!(
         all["nodes"]
             .as_array()

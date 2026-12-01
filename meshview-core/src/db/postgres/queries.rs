@@ -3,7 +3,9 @@
 
 //! The read queries, in PostgreSQL's dialect.
 
-use crate::db::{JobRun, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow, Sighting};
+use crate::db::{
+    JobRun, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow, Sighting,
+};
 use anyhow::{Context, Result};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
@@ -67,6 +69,11 @@ pub async fn packets(pool: &PgPool, query: &PacketQuery) -> Result<Vec<PacketRow
         )
         .push_bind(observer.clone())
         .push(")");
+    }
+    if let Some(from) = &query.from_key {
+        sql.push(" AND packet.from_node_id = (SELECT id FROM node WHERE public_key = ")
+            .push_bind(from.clone())
+            .push(")");
     }
     sql.push(" ORDER BY packet.first_seen_us DESC, packet.id DESC LIMIT ")
         .push_bind(query.limit);
@@ -251,4 +258,40 @@ fn like_literal(text: &str) -> String {
         out.push(c);
     }
     out
+}
+
+pub async fn node(pool: &PgPool, public_key: &[u8]) -> Result<Option<NodeDetail>> {
+    sqlx::query_as(
+        "SELECT node.public_key, CAST(node.node_type AS BIGINT) AS node_type, node.name, \
+         observer.name AS observer_name, node.lat, node.lon, observer.lat AS observer_lat, \
+         observer.lon AS observer_lon, node.first_seen_us, node.last_advert_us, \
+         CAST(CASE WHEN observer.node_id IS NULL THEN 0 ELSE 1 END AS BIGINT) AS is_observer, \
+         observer.region, observer.model, observer.firmware_version, observer.client_version, \
+         observer.freq_mhz, observer.bw_khz, CAST(observer.sf AS BIGINT) AS sf, \
+         CAST(observer.cr AS BIGINT) AS cr, observer.repeat, observer.last_status_us, \
+         observer.last_packet_us, observer.offline_us \
+         FROM node LEFT JOIN observer ON observer.node_id = node.id \
+         WHERE node.public_key = $1",
+    )
+    .bind(public_key.to_vec())
+    .fetch_optional(pool)
+    .await
+    .context("reading a node")
+}
+
+pub async fn node_counts(pool: &PgPool, public_key: &[u8], since_us: i64) -> Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT \
+         (SELECT count(*) FROM packet WHERE packet.from_node_id = node.id \
+          AND packet.first_seen_us >= $2), \
+         (SELECT count(*) FROM packet_seen WHERE packet_seen.observer_id = node.id \
+          AND packet_seen.rx_time_us >= $2) \
+         FROM node WHERE node.public_key = $1",
+    )
+    .bind(public_key.to_vec())
+    .bind(since_us)
+    .fetch_optional(pool)
+    .await
+    .map(|counts| counts.unwrap_or((0, 0)))
+    .context("counting a node's packets")
 }
