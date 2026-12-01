@@ -10,7 +10,9 @@
 .packet-card .card-header .packet-id { font-family:var(--mesh-mono); font-variant-numeric:tabular-nums; }
 .packet-card .card-header time { color:var(--mesh-muted); font-size:12.5px; font-weight:400; }
 .packet-card .card-body { padding:18px 20px; }
-.packet-card dl { display:grid; grid-template-columns:180px minmax(0,1fr); align-items:baseline; gap:14px 24px; margin:0; font-size:13px; }
+/* The labels' column as wide as the longest of them, and no wider: what is
+   left is for the values, the bytes above all, on small screens too. */
+.packet-card dl { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; gap:14px 24px; margin:0; font-size:13px; }
 .packet-card dt { color:var(--mesh-muted); font-weight:500; }
 .packet-card dd { margin:0; overflow-wrap:anywhere; }
 .packet-card pre { padding:0; background:none; border:0; color:var(--mesh-text); font:12px/1.6 var(--mesh-mono); white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
@@ -51,7 +53,7 @@
 #loading { color:var(--mesh-muted); text-align:center; padding:20px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
 #loading[hidden] { display:none; }
 @media(max-width:700px) {
-    .packet-card dl { grid-template-columns:auto minmax(0,1fr); gap:12px 16px; }
+    .packet-card dl { grid-template-columns:max-content minmax(0,1fr); gap:12px 16px; }
     .packet-card :is(dt,dd).is-block { grid-column:1 / -1; }
     .packet-card dd.is-block { margin-top:-6px; }
     .packet-card .card-body { padding:18px; }
@@ -286,7 +288,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         </div>
         <div class="card-body"><dl>
             ${rows.map(([label, value, block]) => `
-                <dt${block ? ' class="is-block"' : ""}>${escapeHtml(label)}:</dt>
+                <dt${block ? ' class="is-block"' : ""}>${escapeHtml(label)}</dt>
                 <dd${block ? ' class="is-block"' : ""}>${value}</dd>`).join("")}
         </dl></div>`;
     loading.hidden = true;
