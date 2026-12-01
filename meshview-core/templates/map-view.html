@@ -729,12 +729,14 @@ const PACKET_LANDING_DURATION_MS = 1400;
 // ask the server for each and draw a tangle.
 const PACKET_PATHS_PER_POLL = 8;
 
-// A node's colour is its type's.
+// A node's colour is its type's: Core's own, warm, apart from Meshview's
+// blues, the repeater in the tile of the accent; told apart by everyone,
+// colour blindness included.
 const NODE_TYPE_COLORS = {
-    repeater: "#2563eb",
-    chat: "#16a34a",
-    room: "#9333ea",
-    sensor: "#d97706",
+    repeater: "#c2410c",
+    chat: "#0d9488",
+    room: "#7c3aed",
+    sensor: "#ca8a04",
     "": "#64748b",
 };
 const NODE_TYPE_ORDER = ["repeater", "chat", "room", "sensor", ""];
