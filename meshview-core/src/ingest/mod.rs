@@ -15,6 +15,7 @@
 //! connection from answering the broker's keep-alives, which would cost a
 //! reconnection and every message sent in the meantime.
 
+pub mod eyeballs;
 pub mod hashtags;
 pub mod store;
 
@@ -153,8 +154,9 @@ impl Settings {
         }
     }
 
-    /// The client, of the version asked for.
-    fn client(&self, version: Version) -> Result<Client> {
+    /// The client, of the version asked for, through the proxy at `proxy`
+    /// when there is one.
+    fn client(&self, version: Version, proxy: Option<std::net::SocketAddr>) -> Result<Client> {
         // A client id of its own every start: two ingesters with the same one
         // would keep throwing each other off.
         let id = format!(
@@ -176,6 +178,12 @@ impl Settings {
             (config::Transport::Websocket, false) => Transport::Ws,
             (config::Transport::Websocket, true) => Transport::wss_with_config(tls()?),
         };
+        let proxy = proxy.map(|addr| rumqttc::Proxy {
+            ty: rumqttc::ProxyType::Http,
+            auth: rumqttc::ProxyAuth::None,
+            addr: addr.ip().to_string(),
+            port: addr.port(),
+        });
         let credentials = self
             .username
             .as_ref()
@@ -192,6 +200,9 @@ impl Settings {
                 if let Some((user, password)) = credentials {
                     options.set_credentials(user, password);
                 }
+                if let Some(proxy) = proxy {
+                    options.set_proxy(proxy);
+                }
                 let (client, events) = rumqttc::v5::AsyncClient::new(options, 64);
                 Client::V5(client, Box::new(events))
             }
@@ -204,6 +215,9 @@ impl Settings {
                     .set_transport(transport);
                 if let Some((user, password)) = credentials {
                     options.set_credentials(user, password);
+                }
+                if let Some(proxy) = proxy {
+                    options.set_proxy(proxy);
                 }
                 let (client, events) = rumqttc::AsyncClient::new(options, 64);
                 Client::V311(client, Box::new(events))
@@ -383,7 +397,12 @@ pub async fn run(
         Protocol::Auto | Protocol::V5 => Version::V5,
     };
     let mut settled = settings.protocol != Protocol::Auto;
-    let mut client = settings.client(version)?;
+    // Every connection goes through this, so that the broker is reached at
+    // whichever of its addresses answers first; see `eyeballs`.
+    let proxy = eyeballs::start(&settings.server, settings.port)
+        .await
+        .context("starting the connection helper")?;
+    let mut client = settings.client(version, Some(proxy.addr))?;
 
     let mut dropped: u64 = 0;
     let mut delay: Option<Duration> = None;
@@ -432,7 +451,7 @@ pub async fn run(
                     let other = version.other();
                     info!("The broker has not taken {version} yet; trying {other}");
                     version = other;
-                    client = settings.client(version)?;
+                    client = settings.client(version, Some(proxy.addr))?;
                 }
                 tokio::select! {
                     _ = tokio::time::sleep(wait) => {}
@@ -538,8 +557,8 @@ mod tests {
         let settings = Settings::from_config(&config).unwrap();
 
         assert_eq!(settings.port, 8883);
-        assert!(settings.client(Version::V5).is_ok());
-        assert!(settings.client(Version::V311).is_ok());
+        assert!(settings.client(Version::V5, None).is_ok());
+        assert!(settings.client(Version::V311, None).is_ok());
     }
 
     #[test]
@@ -552,7 +571,7 @@ mod tests {
         let settings = Settings::from_config(&config).unwrap();
 
         assert_eq!(settings.address(), "wss://mqtt.example.org:443/mqtt");
-        assert!(settings.client(Version::V311).is_ok());
+        assert!(settings.client(Version::V311, None).is_ok());
     }
 
     #[test]
