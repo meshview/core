@@ -99,6 +99,42 @@ CREATE INDEX idx_link_hour_to_hop_hour_us ON link_hour (to_hop, hour_us);
 -- For the links of the whole mesh in a period, and the cleanup.
 CREATE INDEX idx_link_hour_hour_us ON link_hour (hour_us);
 
+-- How many packets of each type and route were first heard, and how many times
+-- packets were heard, in each hour, by the time they were. Fed as packets are
+-- heard, for the stats to read hours rather than every packet.
+CREATE TABLE packet_hour (
+	hour_us BIGINT NOT NULL,
+	payload_type SMALLINT NOT NULL,
+	route_type SMALLINT NOT NULL,
+	packets INTEGER NOT NULL,
+	sightings INTEGER NOT NULL,
+	PRIMARY KEY (hour_us, payload_type, route_type)
+);
+
+-- How many times flooded packets were heard, in each hour, by the size of
+-- their path's hashes and how many hops they came after.
+CREATE TABLE path_hour (
+	hour_us BIGINT NOT NULL,
+	hash_size SMALLINT NOT NULL,
+	hops SMALLINT NOT NULL,
+	sightings INTEGER NOT NULL,
+	PRIMARY KEY (hour_us, hash_size, hops)
+);
+
+-- Each UTC day's figures, recorded just after it ends, which outlive the data
+-- they were counted from: the nodes and observers active, the packets first
+-- heard, the times they were heard and the messages read.
+CREATE TABLE daily_snapshot (
+	day_us BIGINT NOT NULL,
+	node_count INTEGER NOT NULL,
+	observer_count INTEGER NOT NULL,
+	packet_count INTEGER NOT NULL,
+	sighting_count INTEGER NOT NULL,
+	message_count INTEGER NOT NULL,
+	captured_at_us BIGINT NOT NULL,
+	PRIMARY KEY (day_us)
+);
+
 -- An observer: a node that publishes what it hears. What it says of itself in
 -- its status is kept as it says it, and is nobody's word but its own.
 CREATE TABLE observer (

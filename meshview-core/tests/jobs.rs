@@ -85,7 +85,11 @@ async fn runs_a_previous_start_left_running_are_marked_interrupted() {
         .unwrap();
 
     let (_stop, stopping) = watch::channel(true);
-    jobs::run(Settings { cleanup: None }, pool.clone(), stopping).await;
+    let settings = Settings {
+        cleanup: None,
+        snapshot_at: jobs::TimeOfDay { hour: 1, minute: 0 },
+    };
+    jobs::run(settings, pool.clone(), stopping).await;
 
     let status: String = sqlx::query_scalar("SELECT status FROM job_run")
         .fetch_one(&pool)
@@ -142,4 +146,23 @@ async fn backing_up_a_stopped_database_leaves_it_as_it_was() {
             .is_err()
     );
     let _ = now_us();
+}
+
+#[tokio::test]
+async fn the_snapshot_records_yesterday_once() {
+    let dir = TempDir::new().unwrap();
+    let pool = database(&dir).await;
+    fill(&Pool::from(&pool)).await;
+
+    let details = jobs::snapshot(&pool).await.unwrap();
+    // Packet 2, first heard a day ago, which is always the day before; its
+    // sighting, its observer, and that observer as the one node active.
+    assert_eq!(details["packet_count"], 1);
+    assert_eq!(details["sighting_count"], 1);
+    assert_eq!(details["observer_count"], 1);
+    assert_eq!(details["node_count"], 1);
+    assert_eq!(details["message_count"], 1);
+    // Taken again, it replaces the day's.
+    jobs::snapshot(&pool).await.unwrap();
+    assert_eq!(count(&pool, "SELECT count(*) FROM daily_snapshot").await, 1);
 }

@@ -65,6 +65,34 @@ CREATE TABLE link_hour (
 CREATE INDEX idx_link_hour_to_hop_hour_us ON link_hour (to_hop, hour_us);
 CREATE INDEX idx_link_hour_hour_us ON link_hour (hour_us);
 
+CREATE TABLE packet_hour (
+	hour_us BIGINT NOT NULL,
+	payload_type SMALLINT NOT NULL,
+	route_type SMALLINT NOT NULL,
+	packets INTEGER NOT NULL,
+	sightings INTEGER NOT NULL,
+	PRIMARY KEY (hour_us, payload_type, route_type)
+);
+
+CREATE TABLE path_hour (
+	hour_us BIGINT NOT NULL,
+	hash_size SMALLINT NOT NULL,
+	hops SMALLINT NOT NULL,
+	sightings INTEGER NOT NULL,
+	PRIMARY KEY (hour_us, hash_size, hops)
+);
+
+CREATE TABLE daily_snapshot (
+	day_us BIGINT NOT NULL,
+	node_count INTEGER NOT NULL,
+	observer_count INTEGER NOT NULL,
+	packet_count INTEGER NOT NULL,
+	sighting_count INTEGER NOT NULL,
+	message_count INTEGER NOT NULL,
+	captured_at_us BIGINT NOT NULL,
+	PRIMARY KEY (day_us)
+);
+
 CREATE TABLE observer (
 	node_id BIGINT NOT NULL REFERENCES node (id),
 	region TEXT NOT NULL,

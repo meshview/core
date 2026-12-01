@@ -74,9 +74,9 @@ mod tests {
     }
 }
 
-/// Answers of `/api/v1/links`, by the hours asked for, and when each was
-/// worked out.
-pub type LinksCache = HashMap<i64, (Instant, Arc<serde_json::Value>)>;
+/// Answers worth giving again for a while, by what was asked, and when each
+/// was worked out.
+pub type AnswerCache = HashMap<String, (Instant, Arc<serde_json::Value>)>;
 
 /// Handed to every handler.
 #[derive(Clone)]
@@ -88,9 +88,9 @@ pub struct AppState {
     /// The configuration the process started with, for the answers that report
     /// on it (`/api/v1/config`, `/health`).
     pub config: Arc<Config>,
-    /// The mesh's links lately answered, by the hours asked for, and when:
-    /// every visitor of the map asks for them, and they change slowly.
-    pub links: Arc<Mutex<LinksCache>>,
+    /// Answers lately given that many visitors ask for and change slowly:
+    /// the mesh's links, the stats.
+    pub answers: Arc<Mutex<AnswerCache>>,
 }
 
 impl AppState {
@@ -100,7 +100,7 @@ impl AppState {
             readiness,
             reader: Arc::new(OnceLock::new()),
             config: Arc::new(config),
-            links: Arc::new(Mutex::new(HashMap::new())),
+            answers: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 }

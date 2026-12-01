@@ -12,13 +12,8 @@ use axum::Json;
 use axum::extract::State;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 const HOUR_US: i64 = 3_600_000_000;
-
-/// How long an answer is given again before it is worked out anew.
-const FRESH_FOR: Duration = Duration::from_secs(60);
 
 /// The prefix sizes, in bytes, a hop names a node by, when only one has it.
 const SURE_SIZES: [usize; 2] = [2, 3];
@@ -131,39 +126,29 @@ pub async fn links(State(state): State<AppState>, params: Params) -> Result<Json
     let hours = params
         .int("hours", Some(24), Some(1), Some(168))?
         .unwrap_or(24);
-    if let Some((at, answer)) = state
-        .links
-        .lock()
-        .ok()
-        .and_then(|cache| cache.get(&hours).cloned())
-        && at.elapsed() < FRESH_FOR
-    {
-        return Ok(Json((*answer).clone()));
-    }
-
-    let db = state.db()?;
-    let internal = |e| ApiError::internal("Failed to read the links", &e);
-    let now = super::now_us();
-    let since = (now - hours * HOUR_US) / HOUR_US * HOUR_US;
-    let names = Names::new(&db.node_keys().await.map_err(internal)?);
-    let rows = db.links_since(since).await.map_err(internal)?;
-    let (links, unnamed) = mesh_links(&names, &rows);
-    let answer = json!({
-        "hours": hours,
-        "links": links.iter().map(|((a, b), link)| json!({
-            "a": to_hex(a),
-            "b": to_hex(b),
-            "ab": link.forth,
-            "ba": link.back,
-            "snr": (link.snr_count > 0)
-                .then(|| (link.snr_sum / link.snr_count as f64 * 100.0).round() / 100.0),
-            "last_us": link.last_us,
-        })).collect::<Vec<_>>(),
-        "unnamed": unnamed,
-    });
-    if let Ok(mut cache) = state.links.lock() {
-        cache.insert(hours, (Instant::now(), Arc::new(answer.clone())));
-    }
+    let answer = super::cached(&state, format!("links?hours={hours}"), || async {
+        let db = state.db()?;
+        let internal = |e| ApiError::internal("Failed to read the links", &e);
+        let now = super::now_us();
+        let since = (now - hours * HOUR_US) / HOUR_US * HOUR_US;
+        let names = Names::new(&db.node_keys().await.map_err(internal)?);
+        let rows = db.links_since(since).await.map_err(internal)?;
+        let (links, unnamed) = mesh_links(&names, &rows);
+        Ok(json!({
+            "hours": hours,
+            "links": links.iter().map(|((a, b), link)| json!({
+                "a": to_hex(a),
+                "b": to_hex(b),
+                "ab": link.forth,
+                "ba": link.back,
+                "snr": (link.snr_count > 0)
+                    .then(|| (link.snr_sum / link.snr_count as f64 * 100.0).round() / 100.0),
+                "last_us": link.last_us,
+            })).collect::<Vec<_>>(),
+            "unnamed": unnamed,
+        }))
+    })
+    .await?;
     Ok(Json(answer))
 }
 

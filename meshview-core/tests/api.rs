@@ -134,6 +134,45 @@ async fn the_packets_are_answered_as_read() {
         nodes[24]["channels"],
         json!(["#galicia", "#vigo", "Public"])
     );
+    // The stats, from the counts kept as the packets were heard.
+    let summary = &nodes[25];
+    assert_eq!(summary["messages"], 3);
+    assert!(summary["packets"].as_i64().unwrap() > 0);
+    assert!(summary["sightings"].as_i64().unwrap() >= summary["packets"].as_i64().unwrap());
+    let total = |series: &serde_json::Value, field: &str| -> i64 {
+        series["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row[field].as_i64().unwrap())
+            .sum()
+    };
+    assert_eq!(
+        total(&nodes[26], "packets"),
+        summary["packets"].as_i64().unwrap()
+    );
+    assert_eq!(
+        total(&nodes[27], "sightings"),
+        summary["sightings"].as_i64().unwrap()
+    );
+    assert!(
+        nodes[26]["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["key"] == "ADVERT")
+    );
+    assert!(
+        nodes[27]["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["key"] == "FLOOD")
+    );
+    assert_eq!(total(&nodes[28], "messages"), 3);
+    assert!(!nodes[29]["regions"].as_array().unwrap().is_empty());
+    assert!(!nodes[30]["hash_sizes"].as_array().unwrap().is_empty());
+    assert_eq!(nodes[31]["snapshots"], json!([]));
     // Its adverts are signed in 1970: a clock never set, and nothing else.
     assert_eq!(
         nodes[13]["checks"],

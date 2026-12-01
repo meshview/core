@@ -144,6 +144,16 @@ minute = 0
 vacuum = false
 
 # -------------------------
+# Daily Snapshot
+# -------------------------
+[snapshot]
+# When the previous UTC day's figures (active nodes and observers, packets,
+# times heard, messages) are recorded, local time (the TZ environment
+# variable, UTC without it). They outlive the data cleanup deletes.
+hour = 1
+minute = 0
+
+# -------------------------
 # Logging Configuration
 # -------------------------
 [logging]

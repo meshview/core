@@ -16,6 +16,7 @@ mod nodes;
 pub(crate) mod packets;
 mod radio;
 pub(crate) mod site_config;
+mod stats;
 pub mod version;
 
 use crate::db::Reader;
@@ -44,6 +45,12 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(packets::count))
         .routes(routes!(messages::messages))
         .routes(routes!(messages::channels))
+        .routes(routes!(stats::summary))
+        .routes(routes!(stats::packets))
+        .routes(routes!(stats::messages))
+        .routes(routes!(stats::observers))
+        .routes(routes!(stats::paths))
+        .routes(routes!(stats::snapshots))
 }
 
 /// The routes outside any version, at their own full paths.
@@ -58,6 +65,43 @@ impl AppState {
     pub fn db(&self) -> Result<&Reader, ApiError> {
         self.reader.get().ok_or_else(ApiError::not_ready)
     }
+}
+
+/// How long a cached answer is given again before it is worked out anew.
+const FRESH_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The answer to `key` given lately, or worked out by `compute` and kept for
+/// a minute: for what every visitor asks and changes slowly.
+pub(crate) async fn cached<F, Fut>(
+    state: &AppState,
+    key: String,
+    compute: F,
+) -> Result<serde_json::Value, ApiError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<serde_json::Value, ApiError>>,
+{
+    if let Some((at, answer)) = state
+        .answers
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&key).cloned())
+        && at.elapsed() < FRESH_FOR
+    {
+        return Ok((*answer).clone());
+    }
+    let answer = compute().await?;
+    if let Ok(mut cache) = state.answers.lock() {
+        cache.retain(|_, (at, _)| at.elapsed() < FRESH_FOR);
+        cache.insert(
+            key,
+            (
+                std::time::Instant::now(),
+                std::sync::Arc::new(answer.clone()),
+            ),
+        );
+    }
+    Ok(answer)
 }
 
 /// Microseconds since the epoch, as every time in the database is.

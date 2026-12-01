@@ -316,6 +316,7 @@ impl Store {
             &[Arg::Int(now), Arg::Int(observer)],
         )
         .await?;
+        self.count_hour(&mut tx, &packet, new, now).await?;
 
         // What a packet says is taken once, the first time it is heard: later
         // copies say the same, and an advert's would look like itself played
@@ -422,6 +423,49 @@ impl Store {
         .await
         .context("updating the node from its advert")?;
         Ok(Some(advert.public_key))
+    }
+
+    /// This sighting counted in its hour, for the stats: a packet more of its
+    /// type and route when it is new, a sighting always, and, when flooded,
+    /// one more of its path's hash size and hops.
+    async fn count_hour(
+        &mut self,
+        tx: &mut Tx<'_>,
+        packet: &Packet<'_>,
+        new: bool,
+        now: i64,
+    ) -> Result<()> {
+        let hour_us = now / HOUR_US * HOUR_US;
+        tx.execute(
+            "INSERT INTO packet_hour (hour_us, payload_type, route_type, packets, sightings) \
+             VALUES (?, ?, ?, ?, 1) ON CONFLICT (hour_us, payload_type, route_type) DO UPDATE SET \
+             packets = packet_hour.packets + excluded.packets, \
+             sightings = packet_hour.sightings + 1",
+            &[
+                Arg::Int(hour_us),
+                Arg::Int(i64::from(packet.payload_type())),
+                Arg::Int(packet.route() as i64),
+                Arg::Int(i64::from(new)),
+            ],
+        )
+        .await
+        .context("counting the packet in its hour")?;
+        if packet.route().is_flood() && packet.payload_type() != payload_type::TRACE {
+            let size = packet.path_hash_size().max(1);
+            tx.execute(
+                "INSERT INTO path_hour (hour_us, hash_size, hops, sightings) VALUES (?, ?, ?, 1) \
+                 ON CONFLICT (hour_us, hash_size, hops) DO UPDATE SET \
+                 sightings = path_hour.sightings + 1",
+                &[
+                    Arg::Int(hour_us),
+                    Arg::Int(size as i64),
+                    Arg::Int((packet.path.len() / size) as i64),
+                ],
+            )
+            .await
+            .context("counting the path in its hour")?;
+        }
+        Ok(())
     }
 
     /// The links a flooded packet's path shows, counted by the hour: each pair

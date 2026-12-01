@@ -207,9 +207,10 @@ key = "izOH6cXN6mrJ5e26oRXNcg=="
 ### `[cleanup]`
 
 The daily cleanup, run by the writer (`run` or `ingest`). It deletes the
-packets first heard before the cutoff, with their sightings and messages, and
-the observers' statistics. It keeps the nodes, the advert each node's name and
-position were last taken from, the observers and the channels.
+packets first heard before the cutoff, with their sightings and messages, the
+links and counts of the hours before it, and the observers' statistics. It
+keeps the nodes, the advert each node's name and position were last taken
+from, the observers, the channels and the daily snapshots.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -218,6 +219,18 @@ position were last taken from, the observers and the channels.
 | `hour` | whole number | `2` | Hour of the daily cleanup, [local time](#local-time) (0 to 23). |
 | `minute` | whole number | `0` | Minute of the daily cleanup (0 to 59). |
 | `vacuum` | boolean | `false` | Run SQLite's `VACUUM` after cleaning up, giving the space freed back to the filesystem. |
+
+### `[snapshot]`
+
+The daily snapshot, run by the writer (`run` or `ingest`): the figures of the
+previous UTC day, from 00:00 to the next midnight, recorded once it is over.
+They are what the stats show beyond the days kept, as cleanup never deletes
+them. A day the writer was not running at that time has no snapshot.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `hour` | whole number | `1` | Hour of the daily snapshot, [local time](#local-time) (0 to 23). |
+| `minute` | whole number | `0` | Minute of the daily snapshot (0 to 59). |
 
 ### Local time
 

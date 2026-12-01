@@ -44,6 +44,7 @@ pub struct Config {
     pub channels: Vec<Channel>,
     pub database: Database,
     pub cleanup: Cleanup,
+    pub snapshot: Snapshot,
     pub logging: Logging,
     /// The file this came from, if any.
     #[serde(skip)]
@@ -296,6 +297,20 @@ impl Default for Cleanup {
             minute: 0,
             vacuum: false,
         }
+    }
+}
+
+/// `[snapshot]`: when the previous UTC day's figures are recorded, daily.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Snapshot {
+    pub hour: u8,
+    pub minute: u8,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self { hour: 1, minute: 0 }
     }
 }
 

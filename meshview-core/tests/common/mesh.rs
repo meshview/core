@@ -431,6 +431,18 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
         answers.push(untimed(get(format!("/api/v1/messages?{query}")).await));
     }
     answers.push(get("/api/v1/messages/channels".into()).await);
+    // The stats.
+    for path in [
+        "stats/summary",
+        "stats/packets",
+        "stats/packets?by=route&bucket=day",
+        "stats/messages",
+        "stats/observers",
+        "stats/paths",
+        "snapshots/daily",
+    ] {
+        answers.push(untimed(get(format!("/api/v1/{path}")).await));
+    }
     answers
 }
 

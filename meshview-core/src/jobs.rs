@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Óscar García Amor <ogarcia@connectical.com>
 
-//! The daily job the writer runs: pruning old data.
+//! The daily jobs the writer runs: pruning old data, and recording the
+//! previous day's figures.
 //!
 //! Done at a local time of day, as Meshview does it. What each run did is a row
 //! in `job_run`, where any process reading the database can find it.
@@ -24,6 +25,7 @@ use tracing::{error, info, warn};
 
 /// The jobs, by the name their runs are recorded under.
 pub const CLEANUP: &str = "cleanup";
+pub const SNAPSHOT: &str = "snapshot";
 
 /// How many runs of each job are kept: a quarter of a year of daily ones.
 const HISTORY: i64 = 90;
@@ -83,6 +85,8 @@ impl TimeOfDay {
 pub struct Settings {
     /// When cleanup is on, how many days of data to keep, and at what time.
     pub cleanup: Option<Cleanup>,
+    /// When the previous day's figures are recorded.
+    pub snapshot_at: TimeOfDay,
 }
 
 #[derive(Debug, Clone)]
@@ -96,7 +100,9 @@ impl Settings {
     pub fn from_config(config: &Config) -> Result<Self> {
         let cleanup = &config.cleanup;
         let at = TimeOfDay::new("cleanup", cleanup.hour, cleanup.minute)?;
+        let snapshot_at = TimeOfDay::new("snapshot", config.snapshot.hour, config.snapshot.minute)?;
         Ok(Self {
+            snapshot_at,
             cleanup: cleanup.enabled.then_some(Cleanup {
                 days_to_keep: cleanup.days_to_keep,
                 at,
@@ -117,11 +123,6 @@ pub async fn run(settings: Settings, pool: impl Into<Pool>, mut stopping: watch:
         error!("could not tidy up the job runs of a previous start: {e:#}");
     }
 
-    let Some(cleanup) = &settings.cleanup else {
-        info!("Daily cleanup is disabled by configuration.");
-        return;
-    };
-
     // As in the container image, where there is neither TZ nor /etc/localtime:
     // the jobs then keep UTC, which is seldom what their hours meant.
     if TimeZone::system().is_unknown() {
@@ -130,12 +131,22 @@ pub async fn run(settings: Settings, pool: impl Into<Pool>, mut stopping: watch:
              set TZ (e.g. TZ=Europe/Madrid) to run them in local time"
         );
     }
+    match &settings.cleanup {
+        Some(cleanup) => info!(
+            "Daily cleanup enabled: keeping {} days of data at {:02}:{:02}",
+            cleanup.days_to_keep, cleanup.at.hour, cleanup.at.minute
+        ),
+        None => info!("Daily cleanup is disabled by configuration."),
+    }
     info!(
-        "Daily cleanup enabled: keeping {} days of data at {:02}:{:02}",
-        cleanup.days_to_keep, cleanup.at.hour, cleanup.at.minute
+        "Daily snapshots enabled: capturing at {:02}:{:02}",
+        settings.snapshot_at.hour, settings.snapshot_at.minute
     );
 
     let cleanups = async {
+        let Some(cleanup) = &settings.cleanup else {
+            return std::future::pending().await;
+        };
         loop {
             wait_until(CLEANUP, cleanup.at).await;
             match self::cleanup(&pool, cleanup.days_to_keep, cleanup.vacuum).await {
@@ -145,8 +156,19 @@ pub async fn run(settings: Settings, pool: impl Into<Pool>, mut stopping: watch:
         }
     };
 
+    let snapshots = async {
+        loop {
+            wait_until(SNAPSHOT, settings.snapshot_at).await;
+            match snapshot(&pool).await {
+                Ok(details) => info!("Daily snapshot captured successfully: {details}"),
+                Err(e) => error!("Error capturing daily snapshot: {e:#}"),
+            }
+        }
+    };
+
     tokio::select! {
         () = cleanups => {}
+        () = snapshots => {}
         _ = stopping.wait_for(|stop| *stop) => {}
     }
 }
@@ -172,8 +194,9 @@ async fn wait_until(job: &str, at: TimeOfDay) {
 }
 
 /// Deletes what is older than `days_to_keep`: the packets first heard before
-/// the cutoff, with their sightings and their messages, the links of the
-/// hours before it, and the observers' statistics. All in one transaction,
+/// the cutoff, with their sightings and their messages, the links and the
+/// counts of the hours before it, and the observers' statistics. The daily
+/// snapshots stay: they are what outlives the data. All in one transaction,
 /// then optionally a VACUUM.
 ///
 /// What is not deleted, whatever its age: the nodes, whose last advert's
@@ -194,6 +217,8 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             "packet_seen": null,
             "packet": null,
             "link_hour": null,
+            "packet_hour": null,
+            "path_hour": null,
             "observer_stats": null,
         },
     });
@@ -223,6 +248,8 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             ("packet_seen", SIGHTINGS),
             ("packet", PACKETS),
             ("link_hour", "DELETE FROM link_hour WHERE hour_us < ?"),
+            ("packet_hour", "DELETE FROM packet_hour WHERE hour_us < ?"),
+            ("path_hour", "DELETE FROM path_hour WHERE hour_us < ?"),
             (
                 "observer_stats",
                 "DELETE FROM observer_stats WHERE time_us < ?",
@@ -262,6 +289,106 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
 }
 
 /// Records that a run of `job` started, and answers its id.
+/// Records the previous complete UTC day's figures in `daily_snapshot`,
+/// replacing what an earlier run recorded for that day.
+///
+/// Active nodes are those that signed an advert heard that day, or heard
+/// packets that day as observers; active observers, those that heard any.
+/// Packets are those first heard that day, sightings the times they were
+/// heard, and messages those read from them.
+pub async fn snapshot(pool: impl Into<Pool>) -> Result<Value> {
+    let pool = &pool.into();
+    let started = now_us();
+    let end_us = started / MICROS_PER_DAY * MICROS_PER_DAY;
+    let start_us = end_us - MICROS_PER_DAY;
+    let mut details = json!({
+        "snapshot_day": format_us(start_us)[..10].to_string(),
+        "day_us": start_us,
+    });
+    let run = start(pool, SNAPSHOT, started, &details).await?;
+
+    let result = async {
+        let window = [Arg::Int(start_us), Arg::Int(end_us)];
+        let count = |sql: &'static str, what: &'static str| async move {
+            let counted = write::integers(pool, sql, &window).await.context(what)?;
+            anyhow::Ok(counted.first().copied().unwrap_or(0))
+        };
+        let packet_count = count(
+            "SELECT count(*) FROM packet WHERE first_seen_us >= ? AND first_seen_us < ?",
+            "counting the packets",
+        )
+        .await?;
+        let sighting_count = count(
+            "SELECT count(*) FROM packet JOIN packet_seen ON packet_seen.packet_id = packet.id \
+             WHERE packet.first_seen_us >= ? AND packet.first_seen_us < ?",
+            "counting the sightings",
+        )
+        .await?;
+        let observer_count = count(
+            "SELECT count(DISTINCT packet_seen.observer_id) FROM packet \
+             JOIN packet_seen ON packet_seen.packet_id = packet.id \
+             WHERE packet.first_seen_us >= ? AND packet.first_seen_us < ?",
+            "counting the observers",
+        )
+        .await?;
+        let message_count = count(
+            "SELECT count(*) FROM text_message WHERE time_us >= ? AND time_us < ?",
+            "counting the messages",
+        )
+        .await?;
+        let node_count = {
+            let counted = write::integers(
+                pool,
+                "SELECT count(*) FROM ( \
+                   SELECT from_node_id AS node_id FROM packet \
+                    WHERE first_seen_us >= ? AND first_seen_us < ? AND from_node_id IS NOT NULL \
+                   UNION \
+                   SELECT packet_seen.observer_id FROM packet \
+                     JOIN packet_seen ON packet_seen.packet_id = packet.id \
+                    WHERE packet.first_seen_us >= ? AND packet.first_seen_us < ? \
+                 ) AS active",
+                &[window[0], window[1], window[0], window[1]],
+            )
+            .await
+            .context("counting the active nodes")?;
+            counted.first().copied().unwrap_or(0)
+        };
+
+        let mut tx = write::begin(pool).await?;
+        tx.execute(
+            "INSERT INTO daily_snapshot (day_us, node_count, observer_count, packet_count, \
+             sighting_count, message_count, captured_at_us) VALUES (?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT (day_us) DO UPDATE SET node_count = excluded.node_count, \
+             observer_count = excluded.observer_count, packet_count = excluded.packet_count, \
+             sighting_count = excluded.sighting_count, message_count = excluded.message_count, \
+             captured_at_us = excluded.captured_at_us",
+            &[
+                Arg::Int(start_us),
+                Arg::Int(node_count),
+                Arg::Int(observer_count),
+                Arg::Int(packet_count),
+                Arg::Int(sighting_count),
+                Arg::Int(message_count),
+                Arg::Int(now_us()),
+            ],
+        )
+        .await
+        .context("storing the snapshot")?;
+        tx.commit().await?;
+
+        details["node_count"] = json!(node_count);
+        details["observer_count"] = json!(observer_count);
+        details["packet_count"] = json!(packet_count);
+        details["sighting_count"] = json!(sighting_count);
+        details["message_count"] = json!(message_count);
+        anyhow::Ok(())
+    }
+    .await;
+
+    finish(pool, run, &details, result.as_ref().err()).await?;
+    result.map(|()| details)
+}
+
 async fn start(pool: &Pool, job: &str, started_us: i64, details: &Value) -> Result<i64> {
     let details = details.to_string();
     let ids = write::integers(

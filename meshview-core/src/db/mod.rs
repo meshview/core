@@ -304,6 +304,42 @@ impl Reader {
         on!(self, message_channels())
     }
 
+    /// The summary's figures since a time.
+    pub async fn summary(&self, since_us: i64) -> Result<Summary> {
+        on!(self, summary(since_us))
+    }
+
+    /// Packets and sightings since a time, by period of `bucket_us` and by
+    /// type, or with `by_route` by route.
+    pub async fn packet_series(
+        &self,
+        since_us: i64,
+        bucket_us: i64,
+        by_route: bool,
+    ) -> Result<Vec<PeriodCount>> {
+        on!(self, packet_series(since_us, bucket_us, by_route))
+    }
+
+    /// Messages since a time, by period of `bucket_us` and by channel shown.
+    pub async fn message_series(&self, since_us: i64, bucket_us: i64) -> Result<Vec<MessageCount>> {
+        on!(self, message_series(since_us, bucket_us))
+    }
+
+    /// The observers heard of since a time, grouped by what they say.
+    pub async fn observer_kinds(&self, since_us: i64) -> Result<Vec<ObserverKind>> {
+        on!(self, observer_kinds(since_us))
+    }
+
+    /// Flooded sightings since a time, by hash size and hops.
+    pub async fn path_counts(&self, since_us: i64) -> Result<Vec<PathCount>> {
+        on!(self, path_counts(since_us))
+    }
+
+    /// The latest daily snapshots, oldest first.
+    pub async fn daily_snapshots(&self, days: i64) -> Result<Vec<DailySnapshot>> {
+        on!(self, daily_snapshots(days))
+    }
+
     /// The latest flooded adverts a node sent, latest first.
     pub async fn latest_flood_adverts(&self, public_key: &[u8], limit: i64) -> Result<Vec<i64>> {
         on!(self, latest_flood_adverts(public_key, limit))
@@ -523,6 +559,62 @@ pub struct LinkRow {
     pub snr_count: i64,
     pub snr_max: Option<f64>,
     pub last_us: i64,
+}
+
+/// Packets and sightings in a period, of a type or route.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct PeriodCount {
+    pub period_us: i64,
+    pub key: i64,
+    pub packets: i64,
+    pub sightings: i64,
+}
+
+/// Messages in a period, on a channel.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct MessageCount {
+    pub period_us: i64,
+    pub channel: String,
+    pub messages: i64,
+}
+
+/// Observers alike in what they say of themselves.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct ObserverKind {
+    pub model: Option<String>,
+    pub firmware: Option<String>,
+    pub region: String,
+    pub observers: i64,
+}
+
+/// Flooded sightings by their path's hash size and hops.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct PathCount {
+    pub hash_size: i64,
+    pub hops: i64,
+    pub sightings: i64,
+}
+
+/// A day's figures, as the daily snapshot recorded them.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct DailySnapshot {
+    pub day_us: i64,
+    pub node_count: i64,
+    pub observer_count: i64,
+    pub packet_count: i64,
+    pub sighting_count: i64,
+    pub message_count: i64,
+}
+
+/// The figures of a period, for the stats' summary.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct Summary {
+    pub nodes: i64,
+    pub active_nodes: i64,
+    pub observers: i64,
+    pub packets: i64,
+    pub sightings: i64,
+    pub messages: i64,
 }
 
 /// How many packets of a type in an hour.

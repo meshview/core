@@ -4,8 +4,9 @@
 //! The read queries, in SQLite's dialect.
 
 use crate::db::{
-    HourCount, JobRun, LinkRow, MessageQuery, MessageRow, NodeDetail, NodeListRow, NodeQuery,
-    NodeRow, PacketQuery, PacketRow, Sighting, StatsRow,
+    DailySnapshot, HourCount, JobRun, LinkRow, MessageCount, MessageQuery, MessageRow, NodeDetail,
+    NodeListRow, NodeQuery, NodeRow, ObserverKind, PacketQuery, PacketRow, PathCount, PeriodCount,
+    Sighting, StatsRow, Summary,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -429,6 +430,102 @@ pub async fn message_channels(pool: &SqlitePool) -> Result<Vec<String>> {
     .fetch_all(pool)
     .await
     .context("listing the channels with messages")
+}
+
+pub async fn summary(pool: &SqlitePool, since_us: i64) -> Result<Summary> {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM node) AS nodes, \
+         (SELECT count(*) FROM node LEFT JOIN observer ON observer.node_id = node.id \
+           WHERE node.last_advert_us >= ?1 OR observer.last_packet_us >= ?1 \
+           OR observer.last_status_us >= ?1) AS active_nodes, \
+         (SELECT count(*) FROM observer WHERE last_packet_us >= ?1 OR last_status_us >= ?1) AS observers, \
+         (SELECT CAST(coalesce(sum(packets), 0) AS BIGINT) FROM packet_hour WHERE hour_us >= ?1) AS packets, \
+         (SELECT CAST(coalesce(sum(sightings), 0) AS BIGINT) FROM packet_hour WHERE hour_us >= ?1) AS sightings, \
+         (SELECT count(*) FROM text_message WHERE time_us >= ?1) AS messages",
+    )
+    .bind(since_us)
+    .fetch_one(pool)
+    .await
+    .context("reading the summary")
+}
+
+pub async fn packet_series(
+    pool: &SqlitePool,
+    since_us: i64,
+    bucket_us: i64,
+    by_route: bool,
+) -> Result<Vec<PeriodCount>> {
+    let sql = if by_route {
+        "SELECT (hour_us / ?2) * ?2 AS period_us, CAST(route_type AS BIGINT) AS key, \
+         CAST(sum(packets) AS BIGINT) AS packets, CAST(sum(sightings) AS BIGINT) AS sightings \
+         FROM packet_hour WHERE hour_us >= ?1 GROUP BY 1, 2 ORDER BY 1, 2"
+    } else {
+        "SELECT (hour_us / ?2) * ?2 AS period_us, CAST(payload_type AS BIGINT) AS key, \
+         CAST(sum(packets) AS BIGINT) AS packets, CAST(sum(sightings) AS BIGINT) AS sightings \
+         FROM packet_hour WHERE hour_us >= ?1 GROUP BY 1, 2 ORDER BY 1, 2"
+    };
+    sqlx::query_as(sql)
+        .bind(since_us)
+        .bind(bucket_us)
+        .fetch_all(pool)
+        .await
+        .context("reading the packets by period")
+}
+
+pub async fn message_series(
+    pool: &SqlitePool,
+    since_us: i64,
+    bucket_us: i64,
+) -> Result<Vec<MessageCount>> {
+    sqlx::query_as(
+        "SELECT (text_message.time_us / ?2) * ?2 AS period_us, channel.name AS channel, \
+         count(*) AS messages FROM text_message JOIN channel ON channel.id = text_message.channel_id \
+         WHERE text_message.time_us >= ?1 AND NOT channel.hidden GROUP BY 1, 2 ORDER BY 1, 2",
+    )
+    .bind(since_us)
+    .bind(bucket_us)
+    .fetch_all(pool)
+    .await
+    .context("reading the messages by period")
+}
+
+pub async fn observer_kinds(pool: &SqlitePool, since_us: i64) -> Result<Vec<ObserverKind>> {
+    sqlx::query_as(
+        "SELECT model, firmware_version AS firmware, region, count(*) AS observers FROM observer \
+         WHERE last_packet_us >= ?1 OR last_status_us >= ?1 \
+         GROUP BY model, firmware_version, region",
+    )
+    .bind(since_us)
+    .fetch_all(pool)
+    .await
+    .context("reading the observers by kind")
+}
+
+pub async fn path_counts(pool: &SqlitePool, since_us: i64) -> Result<Vec<PathCount>> {
+    sqlx::query_as(
+        "SELECT CAST(hash_size AS BIGINT) AS hash_size, CAST(hops AS BIGINT) AS hops, \
+         CAST(sum(sightings) AS BIGINT) AS sightings FROM path_hour WHERE hour_us >= ?1 \
+         GROUP BY 1, 2 ORDER BY 1, 2",
+    )
+    .bind(since_us)
+    .fetch_all(pool)
+    .await
+    .context("reading the paths by size and hops")
+}
+
+pub async fn daily_snapshots(pool: &SqlitePool, days: i64) -> Result<Vec<DailySnapshot>> {
+    let mut rows: Vec<DailySnapshot> = sqlx::query_as(
+        "SELECT day_us, CAST(node_count AS BIGINT) AS node_count, \
+         CAST(observer_count AS BIGINT) AS observer_count, CAST(packet_count AS BIGINT) AS packet_count, \
+         CAST(sighting_count AS BIGINT) AS sighting_count, CAST(message_count AS BIGINT) AS message_count \
+         FROM daily_snapshot ORDER BY day_us DESC LIMIT ?1",
+    )
+    .bind(days)
+    .fetch_all(pool)
+    .await
+    .context("reading the daily snapshots")?;
+    rows.reverse();
+    Ok(rows)
 }
 
 pub async fn latest_flood_adverts(

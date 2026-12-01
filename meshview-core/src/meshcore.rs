@@ -50,7 +50,7 @@ pub enum Route {
 }
 
 impl Route {
-    fn from_bits(bits: u8) -> Self {
+    pub fn from_bits(bits: u8) -> Self {
         match bits & 0x03 {
             0 => Self::TransportFlood,
             1 => Self::Flood,
