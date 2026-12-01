@@ -41,10 +41,30 @@
 .mesh-node-page .card-table.is-cards .c-time { grid-area:time; justify-self:end; }
 .mesh-node-page .card-table.is-cards .c-what { grid-area:what; min-width:0; }
 .mesh-node-page .card-table.is-cards .c-id { grid-area:id; }
+.node-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+.node-actions[hidden] { display:none; }
+.node-action-note { display:flex; align-items:center; gap:6px; margin:-6px 0 14px; color:var(--mesh-muted); font-size:13px; }
+.node-action-note[hidden] { display:none; }
+.mesh-data-page .copied { background:#e8f5ee; color:#187346; }
+:is(.node-actions,.data-actions) .label-short { display:none; }
+#qrModal { display:none; position:fixed; inset:0; background:#17263c99; z-index:9999; align-items:center; justify-content:center; padding:16px; }
+#qrModal > div { background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-lg); padding:24px; width:380px; max-width:100%; text-align:center; }
+.qr-header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.qr-title { font-size:18px; margin:0; }
+.qr-node-name { font-size:15px; margin:16px 0; overflow-wrap:anywhere; }
+.qr-image { display:inline-block; padding:16px; background:#fff; margin-bottom:14px; }
+.qr-image img,.qr-image canvas { max-width:100%; }
+.qr-url-container { border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-xs); background:var(--mesh-page); padding:12px; margin-bottom:16px; }
+.qr-url { display:block; max-height:80px; overflow:auto; overflow-wrap:anywhere; font:11px/1.6 var(--mesh-mono); color:var(--mesh-muted); text-align:left; }
+.qr-actions { display:flex; justify-content:center; }
 @media(max-width:1199px) { .node-info { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:700px) {
     .node-info { grid-template-columns:minmax(0,1fr); gap:10px; }
     #node-packets { gap:8px; }
+    .node-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+    .mesh-data-page .mesh-content .node-actions > button { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:0; white-space:nowrap; }
+    :is(.node-actions,.data-actions) .label-long { display:none; }
+    :is(.node-actions,.data-actions) .label-short { display:inline; }
     #node-packets select { flex:1 1 0; min-width:0; }
 }
 </style>
@@ -53,6 +73,17 @@
 {% block body %}
 <div class="container">
 <header class="data-heading is-compact"><div class="data-title"><h1><span id="nodeLabel">{{ "Node details" | tr }}</span></h1></div><div class="data-actions"><a class="mesh-button" href="/nodelist">{{ "All nodes" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div></header>
+
+    <!-- Sharing it as a contact, in the URL the MeshCore app takes. -->
+    <div class="node-actions" id="nodeActions" hidden>
+        <button type="button" class="mesh-button" id="copyUrlBtn">
+            <span class="ti ti-copy" aria-hidden="true"></span> <span class="label-long">{{ "Copy Import URL" | tr }}</span><span class="label-short">{{ "Copy URL" | tr }}</span>
+        </button>
+        <button type="button" class="mesh-button" id="showQrBtn">
+            <span class="ti ti-qrcode" aria-hidden="true"></span> <span class="label-long">{{ "Show QR Code" | tr }}</span><span class="label-short">{{ "QR code" | tr }}</span>
+        </button>
+    </div>
+    <p class="node-action-note" id="qrUnavailable" hidden><span class="ti ti-info-circle" aria-hidden="true"></span> <span>{{ "No advert heard from this node yet, so it cannot be shared as a contact." | tr }}</span></p>
 
     <div id="node-info" class="node-info">
         <section class="node-info-col" aria-labelledby="node-info-heading-0">
@@ -199,9 +230,25 @@
 
 {% include "chart-modal.html" %}
 
+<div id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div>
+        <div class="qr-header">
+            <h3 id="qr-title" class="qr-title">{{ "Share Contact QR" | tr }}</h3>
+            <button type="button" class="mesh-dialog-close" id="qrClose" aria-label="{{ "Close" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="qr-node-name" id="qrNodeName"></div>
+        <div class="qr-image"><div id="qrCodeContainer"></div></div>
+        <div class="qr-url-container"><span class="qr-url" id="qrUrl"></span></div>
+        <div class="qr-actions">
+            <button type="button" class="mesh-button" id="copyQrBtn"><span class="ti ti-copy" aria-hidden="true"></span> <span>{{ "Copy URL" | tr }}</span></button>
+        </div>
+    </div>
+</div>
+
 <script src="/static/packet-what.js"></script>
 <script src="/static/vendor/echarts-6.1.0/dist/echarts.min.js"></script>
 <script src="/static/chart-kit.js"></script>
+<script src="/static/vendor/qrcodejs-1.0.0/qrcode.min.js"></script>
 <script>
 const key = decodeURIComponent(location.pathname.split("/").pop()).toLowerCase();
 let node = null;
@@ -402,6 +449,71 @@ async function exportPackets() {
     a.download = `packets-${node.public_key.slice(0, 8)}.csv`;
     a.click();
 }
+
+/* ======================================================
+   SHARING AS A CONTACT
+   ====================================================== */
+// The URL the MeshCore app adds a contact from, as the firmware's
+// docs/qr_codes.md gives it: its name and type are those of its signed
+// advert, so a node not heard in one cannot be shared.
+const CONTACT_TYPES = {chat: 1, repeater: 2, room: 3, sensor: 4};
+let contactUrl = "";
+
+function setUpSharing() {
+    const type = CONTACT_TYPES[node.type];
+    if (type && node.name) {
+        const params = new URLSearchParams({name: node.name, public_key: node.public_key, type});
+        contactUrl = `meshcore://contact/add?${params}`;
+    }
+    document.getElementById("nodeActions").hidden = !contactUrl;
+    document.getElementById("qrUnavailable").hidden = !!contactUrl;
+}
+
+// A button says it copied for a while, then goes back to what it said.
+function copyContactUrl(button) {
+    navigator.clipboard.writeText(contactUrl).then(() => {
+        const html = button.innerHTML;
+        button.innerHTML = `<span class="ti ti-check" aria-hidden="true"></span> <span>${MeshI18n.h("Copied!")}</span>`;
+        button.classList.add("copied");
+        setTimeout(() => {
+            button.innerHTML = html;
+            button.classList.remove("copied");
+        }, 2000);
+    }).catch(err => {
+        console.error("Failed to copy:", err);
+        alert(MeshI18n.t("Failed to copy URL to clipboard"));
+    });
+}
+
+function showQrCode() {
+    document.getElementById("qrNodeName").textContent = node.name;
+    document.getElementById("qrUrl").textContent = contactUrl;
+    const container = document.getElementById("qrCodeContainer");
+    container.innerHTML = "";
+    try {
+        new QRCode(container, {
+            text: contactUrl, width: 200, height: 200,
+            colorDark: "#000000", colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.M,
+        });
+    } catch (err) {
+        console.error("QR code generation error:", err);
+        container.textContent = MeshI18n.t("Failed to generate QR code");
+    }
+    document.getElementById("qrModal").style.display = "flex";
+    document.getElementById("qrClose").focus({focusVisible: false});
+}
+
+function closeQrModal() {
+    document.getElementById("qrModal").style.display = "none";
+}
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && document.getElementById("qrModal").style.display === "flex") closeQrModal();
+});
+document.addEventListener("click", event => {
+    if (event.target.id === "qrModal") closeQrModal();
+});
 
 /* ======================================================
    CHARTS
@@ -686,6 +798,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (res.status === 404) {
             document.getElementById("nodeLabel").textContent = MeshI18n.t("Node not found");
             document.getElementById("node-info").hidden = true;
+            document.getElementById("qrUnavailable").hidden = true;
             document.getElementById("node-packets").hidden = true;
             document.getElementById("packet_list").innerHTML = "";
             return;
@@ -697,6 +810,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
     fillInfo();
+    setUpSharing();
+    document.getElementById("copyUrlBtn").addEventListener("click", e => copyContactUrl(e.currentTarget));
+    document.getElementById("copyQrBtn").addEventListener("click", e => copyContactUrl(e.currentTarget));
+    document.getElementById("showQrBtn").addEventListener("click", showQrCode);
+    document.getElementById("qrClose").addEventListener("click", closeQrModal);
     // An observer's packets are also those it heard; another node's, only what it sent.
     const kind = document.getElementById("packet_kind");
     kind.hidden = !node.observer;
