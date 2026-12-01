@@ -281,7 +281,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     card.innerHTML = `
         <div class="card-header">
-            <span><span>${MeshI18n.h("Packet ID:")}</span> <span class="packet-id">${escapeHtml(pkt.id)}</span></span>
+            <span><span>${MeshI18n.h("Packet ID")}</span> <span class="packet-id">${escapeHtml(pkt.id)}</span></span>
             <time datetime="${new Date(pkt.first_seen_us / 1000).toISOString()}">${formatDateTime(pkt.first_seen_us)}</time>
         </div>
         <div class="card-body"><dl>
