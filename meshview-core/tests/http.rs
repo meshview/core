@@ -51,6 +51,15 @@ async fn alive_at_once_and_ready_once_the_database_is() {
 }
 
 #[tokio::test]
+async fn the_version_says_which_meshview_and_which_network() {
+    let (app, _) = app(Role::Serve);
+
+    let version = json(get(&app, "/version").await).await;
+    assert_eq!(version["flavor"], "core");
+    assert_eq!(version["network"], "meshcore");
+}
+
+#[tokio::test]
 async fn health_tells_both_daily_jobs() {
     let (app, _) = app(Role::Serve);
 

@@ -80,5 +80,7 @@ curl 'http://localhost:8082/api/v1/stats/top?type=repeater'
 curl 'http://localhost:8082/version'
 ```
 
-`/version` says which Meshview answers, with `flavor` set to `core`, so that a
-client can tell Meshview Core from Meshview.
+`/version` says which Meshview answers, with `flavor` set to `core`, and which
+mesh network it reads, with `network` set to `meshcore`: Meshview answers
+`rust` and `meshtastic`. A client that only needs to know the network, such as
+a map of every instance, reads `network`.
