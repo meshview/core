@@ -109,22 +109,22 @@
         <p class="chart-empty" hidden>{{ "No data in this period." | tr }}</p>
         <div id="chart_battery_voltage" class="chart-canvas" style="height:380px;"></div>
     </div>
-    <div id="air_channel_container" class="chart-container" hidden>
+    <div id="airtime_container" class="chart-container" hidden>
         <div class="chart-header">
-            <h2 class="chart-title"><span class="ti ti-antenna-bars-5" aria-hidden="true"></span> <span id="air_channel_title">{{ "Air & Channel Utilization" | tr }}</span></h2>
+            <h2 class="chart-title"><span class="ti ti-antenna-bars-5" aria-hidden="true"></span> <span id="airtime_title">{{ "Airtime" | tr }}</span></h2>
             <div class="chart-actions">
-                <select class="mesh-select chart-period" data-chart="air_channel" aria-label="{{ "Chart time range" | tr }}">
+                <select class="mesh-select chart-period" data-chart="airtime" aria-label="{{ "Chart time range" | tr }}">
                     <option value="1" data-long="{{ "Last 24 hours" | tr }}" data-short="{{ "24 hours" | tr }}">{{ "Last 24 hours" | tr }}</option>
                     <option value="7" selected data-long="{{ "Last 7 days" | tr }}" data-short="{{ "7 days" | tr }}">{{ "Last 7 days" | tr }}</option>
                     <option value="30" data-long="{{ "Last 30 days" | tr }}" data-short="{{ "30 days" | tr }}">{{ "Last 30 days" | tr }}</option>
                 </select>
-                <button type="button" class="chart-tool" onclick="expandChart('air_channel')" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
-                <button type="button" class="chart-tool" onclick="exportChartCsv('air_channel')" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+                <button type="button" class="chart-tool" onclick="expandChart('airtime')" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
+                <button type="button" class="chart-tool" onclick="exportChartCsv('airtime')" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
             </div>
         </div>
         <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
         <p class="chart-empty" hidden>{{ "No data in this period." | tr }}</p>
-        <div id="chart_air_channel" class="chart-canvas" style="height:380px;"></div>
+        <div id="chart_airtime" class="chart-canvas" style="height:380px;"></div>
     </div>
     <div id="radio_container" class="chart-container" hidden>
         <div class="chart-header">
@@ -409,7 +409,10 @@ async function exportPackets() {
 // What an observer says of itself, sampled: its battery, the airtime it
 // spent sending and receiving, its noise floor and receive errors. The
 // counters run from its start, so each figure is what grew between two
-// samples; when one goes back, it restarted, and that step is left out.
+// samples; when they go back, it restarted, and that step is left out. They
+// grow by whole seconds and errors, too coarse for a few minutes, so they are
+// shown by the hour, at its start: what grew in it over how long it was
+// sampled.
 const chartSets = {};
 
 async function fetchStats(days) {
@@ -420,25 +423,42 @@ async function fetchStats(days) {
     return (await res.json()).stats || [];
 }
 
+const HOUR_MS = 3600000;
+// An hour sampled for less than this says too little to be shown.
+const MIN_SAMPLED_MS = 10 * 60000;
+
 function statsSeries(stats) {
-    const set = {ts: [], voltage: [], tx: [], rx: [], noise: [], errors: []};
+    const set = {ts: [], voltage: [], noise: [], hours: [], tx: [], rx: [], errors: []};
+    const hours = new Map();
     stats.forEach((sample, i) => {
-        const prev = stats[i - 1];
-        const seconds = prev ? (sample.time_us - prev.time_us) / 1e6 : 0;
-        const grew = field => {
-            if (!prev || seconds <= 0 || sample[field] == null || prev[field] == null) return null;
-            const delta = sample[field] - prev[field];
-            return delta < 0 ? null : delta;
-        };
-        const percent = value => value == null ? null : Math.min(100, value / seconds * 100);
-        const errors = grew("recv_errors");
-        set.ts.push(sample.time_us / 1000);
+        const ms = sample.time_us / 1000;
+        set.ts.push(ms);
         set.voltage.push(sample.battery_mv ? sample.battery_mv / 1000 : null);
-        set.tx.push(percent(grew("tx_air_secs")));
-        set.rx.push(percent(grew("rx_air_secs")));
         set.noise.push(sample.noise_floor ?? null);
-        set.errors.push(errors == null ? null : errors / seconds * 3600);
+
+        const prev = stats[i - 1];
+        if (!prev) return;
+        const span = ms - prev.time_us / 1000;
+        const fields = ["tx_air_secs", "rx_air_secs", "recv_errors"];
+        const grew = fields.map(field =>
+            sample[field] == null || prev[field] == null ? null : sample[field] - prev[field]);
+        if (span <= 0 || grew.some(delta => delta != null && delta < 0)) return;
+        // To the hour the step ends in.
+        const start = Math.floor(ms / HOUR_MS) * HOUR_MS;
+        if (!hours.has(start)) hours.set(start, fields.map(() => ({grew: 0, ms: 0})));
+        hours.get(start).forEach((sum, f) => {
+            if (grew[f] == null) return;
+            sum.grew += grew[f];
+            sum.ms += span;
+        });
     });
+    const rate = (sum, per) => sum.ms < MIN_SAMPLED_MS ? null : sum.grew / (sum.ms / 1000) * per;
+    for (const [start, [tx, rx, errors]] of [...hours].sort(([a], [b]) => a - b)) {
+        set.hours.push(start);
+        set.tx.push(rate(tx, 100));
+        set.rx.push(rate(rx, 100));
+        set.errors.push(rate(errors, 3600));
+    }
     return set;
 }
 
@@ -447,13 +467,13 @@ const anyValue = values => values.some(value => value != null);
 function statsHaveData(key, set) {
     switch (key) {
         case "battery_voltage": return anyValue(set.voltage);
-        case "air_channel": return anyValue(set.tx) || anyValue(set.rx);
+        case "airtime": return anyValue(set.tx) || anyValue(set.rx);
         case "radio": return anyValue(set.noise) || anyValue(set.errors);
     }
     return false;
 }
 
-function statsLine(set, name, color, values, yAxisIndex = 0) {
+function statsLine(ts, name, color, values, yAxisIndex = 0) {
     return {
         name,
         type: "line",
@@ -461,7 +481,7 @@ function statsLine(set, name, color, values, yAxisIndex = 0) {
         connectNulls: true,
         emphasis: {disabled: true},
         yAxisIndex,
-        showSymbol: set.ts.length <= 200,
+        showSymbol: ts.length <= 200,
         symbol: "circle",
         symbolSize: 8,
         lineStyle: {width: 2, color, shadowColor: color.replace("1)", "0.4)"), shadowBlur: 8, shadowOffsetY: 3},
@@ -473,13 +493,14 @@ function statsLine(set, name, color, values, yAxisIndex = 0) {
                 {offset: 1, color: "rgba(0,0,0,0)"},
             ]),
         },
-        data: set.ts.map((t, i) => [t, values[i]]).filter(([, value]) => value != null),
+        data: ts.map((t, i) => [t, values[i]]).filter(([, value]) => value != null),
     };
 }
 
 function renderStats(key, set) {
     const axisLabel = {color: "#64748b"};
-    const line = (name, color, values, axis) => statsLine(set, name, color, values, axis);
+    const line = (name, color, values, axis) => statsLine(set.ts, name, color, values, axis);
+    const hourly = (name, color, values, axis) => statsLine(set.hours, name, color, values, axis);
     let option;
     if (key === "battery_voltage") {
         option = {
@@ -487,13 +508,13 @@ function renderStats(key, set) {
             yAxis: {type: "value", name: MeshI18n.t("Voltage (V)"), scale: true, axisLabel},
             series: [line(MeshI18n.t("Voltage"), "rgba(79,155,255,1)", set.voltage)],
         };
-    } else if (key === "air_channel") {
+    } else if (key === "airtime") {
         option = {
-            legend: {data: [MeshI18n.t("Air Util Tx"), MeshI18n.t("Air Util Rx")], textStyle: axisLabel},
+            legend: {data: [MeshI18n.t("Transmitting"), MeshI18n.t("Receiving")], textStyle: axisLabel},
             yAxis: {type: "value", name: "%", axisLabel},
             series: [
-                line(MeshI18n.t("Air Util Tx"), "rgba(138,255,108,1)", set.tx),
-                line(MeshI18n.t("Air Util Rx"), "rgba(255,102,204,1)", set.rx),
+                hourly(MeshI18n.t("Transmitting"), "rgba(138,255,108,1)", set.tx),
+                hourly(MeshI18n.t("Receiving"), "rgba(255,102,204,1)", set.rx),
             ],
         };
     } else {
@@ -507,7 +528,7 @@ function renderStats(key, set) {
                 {type: "value", name: "dBm", scale: true, axisLabel},
                 {type: "value", name: MeshI18n.t("Errors / h"), axisLabel},
             ],
-            series: [noise, line(MeshI18n.t("Receive errors per hour"), "rgba(79,155,255,1)", set.errors, 1)],
+            series: [noise, hourly(MeshI18n.t("Receive errors per hour"), "rgba(79,155,255,1)", set.errors, 1)],
         };
     }
     drawChart(document.getElementById(`chart_${key}`), {
@@ -616,6 +637,7 @@ function exportChartCsv(key) {
     const set = chartSets[key];
     if (!set) return;
     const time = i => new Date(set.ts[i]).toISOString();
+    const hour = i => new Date(set.hours[i]).toISOString();
     let rows;
     if (key === "packet_histogram") {
         rows = [[MeshI18n.t("Time"), ...set.types]];
@@ -624,12 +646,17 @@ function exportChartCsv(key) {
     } else if (key === "battery_voltage") {
         rows = [[MeshI18n.t("Time"), MeshI18n.t("Voltage")]];
         set.ts.forEach((_, i) => rows.push([time(i), set.voltage[i]]));
-    } else if (key === "air_channel") {
-        rows = [[MeshI18n.t("Time"), MeshI18n.t("Air Util Tx"), MeshI18n.t("Air Util Rx")]];
-        set.ts.forEach((_, i) => rows.push([time(i), set.tx[i], set.rx[i]]));
+    } else if (key === "airtime") {
+        rows = [[MeshI18n.t("Time"), MeshI18n.t("Transmitting"), MeshI18n.t("Receiving")]];
+        set.hours.forEach((_, i) => rows.push([hour(i), set.tx[i], set.rx[i]]));
     } else {
+        // The noise at each sample and the errors at each hour, in time order.
         rows = [[MeshI18n.t("Time"), MeshI18n.t("Noise floor"), MeshI18n.t("Receive errors per hour")]];
-        set.ts.forEach((_, i) => rows.push([time(i), set.noise[i], set.errors[i]]));
+        const lines = [
+            ...set.ts.map((t, i) => [t, time(i), set.noise[i], ""]),
+            ...set.hours.map((t, i) => [t, hour(i), "", set.errors[i]]),
+        ].sort((a, b) => a[0] - b[0]);
+        rows.push(...lines.map(([, ...row]) => row));
     }
     downloadCsv(rows, `${key}-${node.public_key.slice(0, 8)}.csv`);
 }
@@ -642,7 +669,7 @@ async function loadCharts() {
         document.getElementById(`${key}_container`).hidden = true;
     };
     // An observer's own figures only for an observer; the packets for all.
-    const stats = node.observer ? ["battery_voltage", "air_channel", "radio"] : [];
+    const stats = node.observer ? ["battery_voltage", "airtime", "radio"] : [];
     if (node.observer) {
         document.getElementById("packet_histogram_title").textContent = MeshI18n.t("Packets heard by type");
     }
