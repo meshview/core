@@ -26,6 +26,7 @@
 .map-dot.is-said { background:#245ea8; }
 .filter-container { display:flex; gap:10px; flex-wrap:wrap; padding:12px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); margin-bottom:18px; }
 .packet-filter-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.packet-table .c-id { white-space:nowrap; }
 .packet-table .c-id a { font-family:var(--mesh-mono); font-size:12.5px; }
 .packet-table .c-time { white-space:nowrap; }
 .what-muted { color:var(--mesh-muted); }
@@ -221,9 +222,15 @@ async function loadPackets() {
         ? shownPackets.map(pkt => `
             <tr class="packet-row">
                 <td class="c-time">${escapeHtml(formatTime(pkt.first_seen_us))}</td>
-                <td class="c-id"><a href="/packet/${encodeURIComponent(pkt.id)}">${escapeHtml(pkt.id)}</a></td>
+                <td class="c-id">
+                    <button type="button" class="toggle-btn packet-toggle" aria-expanded="false" aria-label="${MeshI18n.h("Toggle details for packet {id}", {id: pkt.id})}"><span class="ti ti-chevron-right" aria-hidden="true"></span></button>
+                    <a href="/packet/${encodeURIComponent(pkt.id)}">${escapeHtml(pkt.id)}</a>
+                </td>
                 <td class="c-what">${what(pkt)}</td>
                 <td class="c-type">${typeTag(pkt.type)}</td>
+            </tr>
+            <tr class="payload-row">
+                <td colspan="4" class="payload-cell">${escapeHtml(JSON.stringify(pkt.decoded ?? {}, null, 2))}</td>
             </tr>`).join("")
         : `<tr><td colspan="4" class="data-empty">${MeshI18n.h("No packets in this period.")}</td></tr>`;
 }
@@ -264,6 +271,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     kind.addEventListener("change", loadPackets);
     document.getElementById("packet_since").addEventListener("change", loadPackets);
     document.getElementById("export-packets").addEventListener("click", exportPackets);
+    // A packet's details open under its row, as in the firehose.
+    document.addEventListener("click", e => {
+        const btn = e.target.closest(".toggle-btn");
+        if (!btn) return;
+        const row = btn.closest(".packet-row");
+        row.classList.toggle("expanded");
+        btn.setAttribute("aria-expanded", String(row.classList.contains("expanded")));
+    });
     loadPackets();
 });
 </script>
