@@ -319,3 +319,70 @@ pub async fn scenario(pool: Pool) -> Left {
     }
     left
 }
+
+use axum::body::Body;
+use axum::http::Request;
+use http_body_util::BodyExt;
+use meshview_core::app::Role;
+use meshview_core::db::Reader;
+use meshview_core::state::{AppState, CHECK_DATABASE, Readiness};
+use tower::ServiceExt;
+
+/// What the API answers about the packets [`scenario`] left, the times of
+/// each run taken out: the list, and each packet on its own.
+pub async fn api_answers(pool: Pool) -> Vec<Value> {
+    let state = AppState::new(
+        std::sync::Arc::new(Readiness::new([CHECK_DATABASE])),
+        Config::default(),
+    );
+    let _ = state.reader.set(Reader::new(pool));
+    let app = meshview_core::web::router(Role::Serve, state);
+    let get = async |uri: String| {
+        let response = app
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert!(response.status().is_success(), "{}", response.status());
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice::<Value>(&bytes).unwrap()
+    };
+
+    let mut list = get("/api/v1/packets".into()).await;
+    let ids: Vec<String> = list["packets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|packet| packet["id"].as_str().unwrap().to_string())
+        .collect();
+    let mut answers = Vec::new();
+    for id in ids {
+        answers.push(untimed(get(format!("/api/v1/packets/{id}")).await));
+    }
+    // Latest first by when each was stored, which is a matter of
+    // microseconds: by id, to compare.
+    let packets = list["packets"].as_array_mut().unwrap();
+    packets.sort_by_key(|packet| packet["id"].as_str().unwrap().to_string());
+    answers.sort_by_key(|packet| packet["id"].as_str().unwrap().to_string());
+    answers.insert(0, untimed(json!(packets)));
+    answers
+}
+
+/// A JSON value with the times taken out, which are whenever it ran.
+fn untimed(mut value: Value) -> Value {
+    match &mut value {
+        Value::Object(map) => {
+            map.retain(|key, _| !key.ends_with("_us"));
+            for (_, value) in map.iter_mut() {
+                *value = untimed(value.take());
+            }
+        }
+        Value::Array(items) => {
+            for item in items.iter_mut() {
+                *item = untimed(item.take());
+            }
+        }
+        _ => {}
+    }
+    value
+}

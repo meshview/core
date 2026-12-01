@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Óscar García Amor <ogarcia@connectical.com>
+
+//! What the API answers about what was ingested.
+
+mod common;
+
+use meshview_core::db::sqlite;
+use serde_json::json;
+use tempfile::TempDir;
+
+#[tokio::test]
+async fn the_packets_are_answered_as_read() {
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("core.db"))
+        .await
+        .unwrap();
+    common::mesh::scenario(pool.clone().into()).await;
+
+    let answers = common::mesh::api_answers(pool.clone().into()).await;
+    let list = answers[0].as_array().unwrap();
+    assert_eq!(list.len(), 7);
+    assert_eq!(answers.len(), 8);
+
+    // The advert, heard three times by two observers, along two paths.
+    let advert = answers[1..]
+        .iter()
+        .find(|packet| packet["heard"] == 3)
+        .unwrap();
+    assert_eq!(advert["type"], "ADVERT");
+    assert_eq!(advert["route"], "FLOOD");
+    assert_eq!(advert["observers"], 2);
+    assert_eq!(advert["hops"], 0);
+    assert_eq!(advert["best_snr"], 11.2);
+    assert_eq!(advert["decoded"]["verified"], true);
+    assert_eq!(advert["decoded"]["node"]["name"], "Monte Faro");
+    assert_eq!(advert["decoded"]["node"]["type"], "repeater");
+    let sightings = advert["sightings"].as_array().unwrap();
+    assert_eq!(sightings.len(), 3);
+    let along = sightings.iter().find(|s| s["hops"] == 1).unwrap();
+    assert_eq!(along["path"], json!([{"hash": "c14f", "nodes": []}]));
+    assert_eq!(along["observer"]["name"], "Test Observer");
+
+    // The forged one, as it is.
+    assert!(
+        answers[1..]
+            .iter()
+            .any(|packet| packet["type"] == "ADVERT" && packet["decoded"]["verified"] == false)
+    );
+
+    // The messages read, and the one that was not.
+    let texts: Vec<_> = answers[1..]
+        .iter()
+        .filter_map(|packet| packet["decoded"]["text"].as_str())
+        .collect();
+    assert_eq!(texts.len(), 3);
+    assert!(texts.contains(&"pasaos por #vigo"));
+    let vigo = answers[1..]
+        .iter()
+        .find(|packet| packet["decoded"]["text"] == "probando")
+        .unwrap();
+    assert_eq!(vigo["decoded"]["channel"], "#vigo");
+    assert_eq!(vigo["decoded"]["sender"], "Bea");
+    // Its path's one hop is a prefix of the repeater's key? No: 0x22 is nobody's.
+    assert_eq!(vigo["sightings"][0]["path"][0]["hash"], "22");
+    assert!(
+        answers[1..]
+            .iter()
+            .any(|packet| packet["type"] == "GRP_TXT" && packet["decoded"]["text"].is_null())
+    );
+
+    sqlite::close_writer(pool).await;
+}

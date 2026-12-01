@@ -1,7 +1,7 @@
 -- The schema, from nothing; see the SQLite migration of the same number for
 -- what each table is. The differences are PostgreSQL's types: BYTEA for bytes,
--- DOUBLE PRECISION for coordinates, real booleans, and pg_trgm for searching
--- the texts.
+-- DOUBLE PRECISION for coordinates and signal (REAL would give 11.2 back as
+-- 11.199999809), real booleans, and pg_trgm for searching the texts.
 
 CREATE TABLE packet (
 	id BIGINT NOT NULL,
@@ -41,7 +41,7 @@ CREATE TABLE packet_seen (
 	rx_time_us BIGINT NOT NULL,
 	path BYTEA NOT NULL,
 	path_hash_size SMALLINT NOT NULL,
-	snr REAL,
+	snr DOUBLE PRECISION,
 	rssi INTEGER,
 	score INTEGER,
 	PRIMARY KEY (packet_id, observer_id, rx_time_us)

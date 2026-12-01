@@ -200,6 +200,97 @@ impl Reader {
     pub async fn latest_job_run(&self, job: &str) -> Result<Option<JobRun>> {
         on!(self, latest_job_run(job))
     }
+
+    /// Packets, latest first, with the message they carry when it was read.
+    pub async fn packets(&self, query: &PacketQuery) -> Result<Vec<PacketRow>> {
+        on!(self, packets(query))
+    }
+
+    /// One packet.
+    pub async fn packet(&self, id: i64) -> Result<Option<PacketRow>> {
+        on!(self, packet(id))
+    }
+
+    /// Every sighting of these packets, with its observer, earliest first.
+    pub async fn sightings_of(&self, packet_ids: &[i64]) -> Result<Vec<Sighting>> {
+        on!(self, sightings_of(packet_ids))
+    }
+
+    /// The nodes whose public key starts with `prefix`.
+    pub async fn nodes_with_prefix(&self, prefix: &[u8]) -> Result<Vec<NodeRow>> {
+        let (from, to) = key_range(prefix);
+        on!(self, nodes_in_range(&from, to.as_deref()))
+    }
+
+    /// The nodes with these public keys.
+    pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
+        on!(self, nodes_by_key(keys))
+    }
+}
+
+/// The keys starting with `prefix`, as a range: from the prefix itself, up to
+/// the next prefix of its length, or to the end when there is none.
+pub fn key_range(prefix: &[u8]) -> (Vec<u8>, Option<Vec<u8>>) {
+    let mut to = prefix.to_vec();
+    while let Some(last) = to.pop() {
+        if last < 0xff {
+            to.push(last + 1);
+            return (prefix.to_vec(), Some(to));
+        }
+    }
+    (prefix.to_vec(), None)
+}
+
+/// What to list of the packets.
+#[derive(Debug, Clone, Default)]
+pub struct PacketQuery {
+    pub limit: i64,
+    /// Only those first heard before this time, the page cursor.
+    pub before_us: Option<i64>,
+    /// Only those first heard after this time, for following new ones.
+    pub after_us: Option<i64>,
+    pub payload_type: Option<i64>,
+    /// Only those this observer, by its public key, heard.
+    pub observer_key: Option<Vec<u8>>,
+}
+
+/// A packet, with the channel message it carries when one was read.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct PacketRow {
+    pub id: i64,
+    pub payload_type: i64,
+    pub route_type: i64,
+    pub raw: Vec<u8>,
+    pub first_seen_us: i64,
+    pub channel: Option<String>,
+    pub sender_name: Option<String>,
+    pub text: Option<String>,
+}
+
+/// One time an observer heard a packet.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct Sighting {
+    pub packet_id: i64,
+    pub observer_key: Vec<u8>,
+    /// What the observer calls itself, or failing that, its advert's name.
+    pub observer_name: Option<String>,
+    pub rx_time_us: i64,
+    pub path: Vec<u8>,
+    pub path_hash_size: i64,
+    pub snr: Option<f64>,
+    pub rssi: Option<i64>,
+    pub score: Option<i64>,
+}
+
+/// A node, as the pages name it.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct NodeRow {
+    pub public_key: Vec<u8>,
+    pub node_type: Option<i64>,
+    pub name: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub last_advert_us: Option<i64>,
 }
 
 /// A row of `job_run`: one run of a daily job.
@@ -282,6 +373,19 @@ impl fmt::Display for Schema {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prefix_is_a_range_of_keys() {
+        assert_eq!(
+            key_range(&[0xc1, 0x4f]),
+            (vec![0xc1, 0x4f], Some(vec![0xc1, 0x50]))
+        );
+        assert_eq!(
+            key_range(&[0xc1, 0xff]),
+            (vec![0xc1, 0xff], Some(vec![0xc2]))
+        );
+        assert_eq!(key_range(&[0xff, 0xff]), (vec![0xff, 0xff], None));
+    }
 
     const KNOWN: &[i64] = &[1, 2];
 

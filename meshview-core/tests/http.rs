@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Óscar García Amor <ogarcia@connectical.com>
 
-//! The routes each role answers, the probes, and the redirects from the
-//! unversioned API.
+//! The routes each role answers, the probes and the reference.
 
 use axum::Router;
 use axum::body::Body;

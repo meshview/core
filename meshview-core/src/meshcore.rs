@@ -87,6 +87,120 @@ pub mod payload_type {
     pub const RAW_CUSTOM: u8 = 0x0F;
 }
 
+/// A payload type's name, as the firmware calls it (`PAYLOAD_TYPE_*`).
+pub fn payload_type_name(code: u8) -> &'static str {
+    match code {
+        payload_type::REQ => "REQ",
+        payload_type::RESPONSE => "RESPONSE",
+        payload_type::TXT_MSG => "TXT_MSG",
+        payload_type::ACK => "ACK",
+        payload_type::ADVERT => "ADVERT",
+        payload_type::GRP_TXT => "GRP_TXT",
+        payload_type::GRP_DATA => "GRP_DATA",
+        payload_type::ANON_REQ => "ANON_REQ",
+        payload_type::PATH => "PATH",
+        payload_type::TRACE => "TRACE",
+        payload_type::MULTIPART => "MULTIPART",
+        payload_type::CONTROL => "CONTROL",
+        payload_type::RAW_CUSTOM => "RAW_CUSTOM",
+        _ => "UNKNOWN",
+    }
+}
+
+/// A payload type's code, from its name or its number.
+pub fn payload_type_code(text: &str) -> Option<u8> {
+    let text = text.trim();
+    if let Ok(code) = text.parse::<u8>() {
+        return (code <= 0x0F).then_some(code);
+    }
+    (0..=0x0F).find(|&code| payload_type_name(code).eq_ignore_ascii_case(text))
+}
+
+impl Route {
+    /// Its name, as the firmware calls it (`ROUTE_TYPE_*`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::TransportFlood => "TRANSPORT_FLOOD",
+            Self::Flood => "FLOOD",
+            Self::Direct => "DIRECT",
+            Self::TransportDirect => "TRANSPORT_DIRECT",
+        }
+    }
+}
+
+/// A node type's name, as the firmware calls it (`ADV_TYPE_*`).
+pub fn node_type_name(code: u8) -> &'static str {
+    match code {
+        node_type::CHAT => "chat",
+        node_type::REPEATER => "repeater",
+        node_type::ROOM => "room",
+        node_type::SENSOR => "sensor",
+        _ => "none",
+    }
+}
+
+/// What the plain part of a payload says, whatever its type, as far as it can
+/// be read without keys: who it is for and from, by the first byte of their
+/// keys, where the firmware puts them in the clear.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Clear {
+    /// REQ, RESPONSE, TXT_MSG and PATH: the hashes of the recipient and the
+    /// sender (`PAYLOAD_VER_1`: one byte each).
+    Direct { dest: u8, src: u8 },
+    /// ANON_REQ: the recipient's hash, and the sender's whole public key.
+    Anonymous {
+        dest: u8,
+        sender: [u8; PUBLIC_KEY_SIZE],
+    },
+    /// ACK: the checksum of what it acknowledges.
+    Ack { crc: u32 },
+    /// GRP_TXT and GRP_DATA: the channel's hash.
+    Group { channel: u8 },
+    /// TRACE: its tag, flags, and the hashes of the route to follow; the
+    /// signal of each hop so far travels in the packet's path.
+    Trace {
+        tag: u32,
+        flags: u8,
+        hashes: Vec<Vec<u8>>,
+    },
+    /// Nothing in the clear, or not understood.
+    Opaque,
+}
+
+/// The plain part of a payload of type `code`.
+pub fn clear(code: u8, payload: &[u8]) -> Clear {
+    match code {
+        payload_type::REQ | payload_type::RESPONSE | payload_type::TXT_MSG | payload_type::PATH
+            if payload.len() >= 2 =>
+        {
+            Clear::Direct {
+                dest: payload[0],
+                src: payload[1],
+            }
+        }
+        payload_type::ANON_REQ if payload.len() > PUBLIC_KEY_SIZE => Clear::Anonymous {
+            dest: payload[0],
+            sender: payload[1..=PUBLIC_KEY_SIZE].try_into().unwrap(),
+        },
+        payload_type::ACK if payload.len() >= 4 => Clear::Ack {
+            crc: u32::from_le_bytes(payload[..4].try_into().unwrap()),
+        },
+        payload_type::GRP_TXT | payload_type::GRP_DATA if !payload.is_empty() => Clear::Group {
+            channel: payload[0],
+        },
+        payload_type::TRACE if payload.len() >= 9 => {
+            let flags = payload[8];
+            let size = 1usize << (flags & 0x03);
+            Clear::Trace {
+                tag: u32::from_le_bytes(payload[..4].try_into().unwrap()),
+                flags,
+                hashes: payload[9..].chunks(size).map(<[u8]>::to_vec).collect(),
+            }
+        }
+        _ => Clear::Opaque,
+    }
+}
+
 /// Why bytes are not a packet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Invalid {
@@ -554,6 +668,46 @@ mod tests {
         );
         assert!(ChannelSecret::new(&[0; 20]).is_none());
         assert!(ChannelSecret::new(&[0; 32]).is_some());
+    }
+
+    #[test]
+    fn types_are_named_as_the_firmware_names_them() {
+        assert_eq!(payload_type_name(payload_type::GRP_TXT), "GRP_TXT");
+        assert_eq!(payload_type_code("grp_txt"), Some(payload_type::GRP_TXT));
+        assert_eq!(payload_type_code("4"), Some(payload_type::ADVERT));
+        assert_eq!(payload_type_code("16"), None);
+        assert_eq!(payload_type_code("nothing"), None);
+        assert_eq!(Route::from_bits(1).name(), "FLOOD");
+        assert_eq!(node_type_name(node_type::REPEATER), "repeater");
+    }
+
+    #[test]
+    fn what_travels_in_the_clear_is_read() {
+        assert_eq!(
+            clear(payload_type::TXT_MSG, &[0xab, 0xcd, 1, 2, 3]),
+            Clear::Direct {
+                dest: 0xab,
+                src: 0xcd
+            }
+        );
+        assert_eq!(
+            clear(payload_type::ACK, &[1, 0, 0, 0]),
+            Clear::Ack { crc: 1 }
+        );
+        assert_eq!(
+            clear(payload_type::GRP_TXT, &[0x11, 0, 0]),
+            Clear::Group { channel: 0x11 }
+        );
+        let trace = [1, 0, 0, 0, 2, 0, 0, 0, 1, 0xaa, 0xbb, 0xcc, 0xdd];
+        assert_eq!(
+            clear(payload_type::TRACE, &trace),
+            Clear::Trace {
+                tag: 1,
+                flags: 1,
+                hashes: vec![vec![0xaa, 0xbb], vec![0xcc, 0xdd]]
+            }
+        );
+        assert_eq!(clear(payload_type::REQ, &[0xab]), Clear::Opaque);
     }
 
     #[test]
