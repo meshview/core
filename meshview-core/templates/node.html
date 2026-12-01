@@ -27,6 +27,8 @@
 .filter-container { display:flex; gap:10px; flex-wrap:wrap; padding:12px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); margin-bottom:18px; }
 .packet-filter-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
 .packet-table .c-id { white-space:nowrap; }
+.packet-load-more { margin:0; padding:18px 0 6px; text-align:center; color:var(--mesh-muted); font-size:13px; }
+.packet-load-more[hidden] { display:none; }
 .packet-table .c-id a { font-family:var(--mesh-mono); font-size:12.5px; }
 .packet-table .c-time { white-space:nowrap; }
 .what-muted { color:var(--mesh-muted); }
@@ -121,6 +123,7 @@
         <tbody id="packet_list"><tr class="packet-loading"><td colspan="4" class="data-empty"><span class="is-loading">{{ "Loading..." | tr }}</span></td></tr></tbody>
     </table>
     </div>
+    <p id="packet-load-more" class="packet-load-more" hidden><span class="is-loading">{{ "Loading more packets…" | tr }}</span></p>
 </div>
 
 <script src="/static/packet-what.js"></script>
@@ -202,24 +205,24 @@ function fillInfo() {
     }
 }
 
-async function loadPackets() {
-    const body = document.getElementById("packet_list");
+// A page at a time, the next as the end of the table comes near.
+const PACKET_PAGE_SIZE = 50;
+let packetsNextBefore = null;
+let packetsLoading = false;
+let packetsRequest = 0;
+
+function packetsUrl(limit, before) {
     const url = new URL("/api/v1/packets", location.origin);
-    url.searchParams.set("limit", 500);
+    url.searchParams.set("limit", limit);
     url.searchParams.set(document.getElementById("packet_kind").value, node.public_key);
     const since = document.getElementById("packet_since").value;
     if (since) url.searchParams.set("since", (Date.now() - since * 1000) * 1000);
-    try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        shownPackets = (await res.json()).packets || [];
-    } catch (err) {
-        console.error("Packets fetch failed:", err);
-        body.innerHTML = `<tr><td colspan="4" class="data-empty">${MeshI18n.h("Could not load the packets.")}</td></tr>`;
-        return;
-    }
-    body.innerHTML = shownPackets.length
-        ? shownPackets.map(pkt => `
+    if (before) url.searchParams.set("before", before);
+    return url;
+}
+
+function packetRowHtml(pkt) {
+    return `
             <tr class="packet-row">
                 <td class="c-time">${escapeHtml(formatTime(pkt.first_seen_us))}</td>
                 <td class="c-id">
@@ -231,13 +234,91 @@ async function loadPackets() {
             </tr>
             <tr class="payload-row">
                 <td colspan="4" class="payload-cell">${escapeHtml(JSON.stringify(pkt.decoded ?? {}, null, 2))}</td>
-            </tr>`).join("")
-        : `<tr><td colspan="4" class="data-empty">${MeshI18n.h("No packets in this period.")}</td></tr>`;
+            </tr>`;
 }
 
-function exportPackets() {
+// The first page, replacing what was shown in one go.
+async function loadPackets() {
+    const request = ++packetsRequest;
+    const body = document.getElementById("packet_list");
+    packetsNextBefore = null;
+    packetsLoading = true;
+    let data;
+    try {
+        const res = await fetch(packetsUrl(PACKET_PAGE_SIZE));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+    } catch (err) {
+        if (request !== packetsRequest) return;
+        console.error("Packets fetch failed:", err);
+        body.innerHTML = `<tr><td colspan="4" class="data-empty">${MeshI18n.h("Could not load the packets.")}</td></tr>`;
+        return;
+    } finally {
+        if (request === packetsRequest) packetsLoading = false;
+    }
+    if (request !== packetsRequest) return;
+    const packets = data.packets || [];
+    shownPackets = packets;
+    packetsNextBefore = data.next_before ?? null;
+    body.innerHTML = packets.length
+        ? packets.map(packetRowHtml).join("")
+        : `<tr><td colspan="4" class="data-empty">${MeshI18n.h("No packets in this period.")}</td></tr>`;
+    updatePacketLoadMore();
+}
+
+async function loadMorePackets() {
+    if (packetsLoading || packetsNextBefore == null) return;
+    const request = packetsRequest;
+    packetsLoading = true;
+    try {
+        const res = await fetch(packetsUrl(PACKET_PAGE_SIZE, packetsNextBefore));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (request !== packetsRequest) return;
+        const packets = data.packets || [];
+        shownPackets = shownPackets.concat(packets);
+        packetsNextBefore = data.next_before ?? null;
+        document.getElementById("packet_list").insertAdjacentHTML("beforeend", packets.map(packetRowHtml).join(""));
+    } catch (err) {
+        console.error("Failed to load older packets:", err);
+        packetsNextBefore = null;
+    } finally {
+        if (request === packetsRequest) packetsLoading = false;
+    }
+    updatePacketLoadMore();
+}
+
+function updatePacketLoadMore() {
+    const more = document.getElementById("packet-load-more");
+    more.hidden = packetsNextBefore == null;
+    // A short page may not reach the end of the screen: keep going until it does.
+    if (!more.hidden && more.getBoundingClientRect().top < window.innerHeight + 400) {
+        requestAnimationFrame(loadMorePackets);
+    }
+}
+
+// Every packet of the period, not only the pages shown, a thousand at a time.
+async function exportPackets() {
+    const button = document.getElementById("export-packets");
+    button.disabled = true;
+    const packets = [];
+    try {
+        let before = null;
+        do {
+            const res = await fetch(packetsUrl(1000, before));
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            packets.push(...(data.packets || []));
+            before = data.next_before ?? null;
+        } while (before != null);
+    } catch (err) {
+        console.error("Packets export failed:", err);
+        return;
+    } finally {
+        button.disabled = false;
+    }
     const rows = [[MeshI18n.t("Time"), MeshI18n.t("Packet"), MeshI18n.t("Type")]];
-    for (const pkt of shownPackets) {
+    for (const pkt of packets) {
         rows.push([new Date(pkt.first_seen_us / 1000).toISOString(), pkt.id, pkt.type]);
     }
     const blob = new Blob(["\uFEFF" + csvFromRows(rows)], {type: "text/csv;charset=utf-8"});
@@ -279,6 +360,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         row.classList.toggle("expanded");
         btn.setAttribute("aria-expanded", String(row.classList.contains("expanded")));
     });
+    new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) loadMorePackets();
+    }, {rootMargin: "400px 0px"}).observe(document.getElementById("packet-load-more"));
     loadPackets();
 });
 </script>
