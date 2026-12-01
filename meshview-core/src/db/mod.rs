@@ -284,6 +284,11 @@ impl Reader {
         on!(self, links_since(since_us))
     }
 
+    /// What each node did since a time, by what names it, added up.
+    pub async fn node_hours_since(&self, since_us: i64) -> Result<Vec<NodeHourRow>> {
+        on!(self, node_hours_since(since_us))
+    }
+
     /// Every node's public key.
     pub async fn node_keys(&self) -> Result<Vec<Vec<u8>>> {
         on!(self, node_keys())
@@ -559,6 +564,16 @@ pub struct LinkRow {
     pub snr_count: i64,
     pub snr_max: Option<f64>,
     pub last_us: i64,
+}
+
+/// What a node did over some hours, by what names it: a whole key, or the
+/// prefix of one a path names it by.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct NodeHourRow {
+    pub node: Vec<u8>,
+    pub relayed: i64,
+    pub adverts: i64,
+    pub advert_observers: i64,
 }
 
 /// Packets and sightings in a period, of a type or route.

@@ -299,6 +299,15 @@ pub async fn scenario(pool: Pool) -> Left {
             "SELECT advert_ts FROM node WHERE name = 'Monte Faro' AND node_type = 2 \
              AND lat > 42.19 AND lat < 42.21",
         ),
+        (
+            "relayed",
+            "SELECT CAST(sum(relayed) AS BIGINT) FROM node_hour WHERE length(node) = 2",
+        ),
+        (
+            "adverts",
+            "SELECT CAST(sum(adverts) AS BIGINT) * 100 + CAST(sum(advert_observers) AS BIGINT) \
+             FROM node_hour WHERE length(node) = 32",
+        ),
         ("messages", "SELECT count(*) FROM text_message"),
         (
             "channels",

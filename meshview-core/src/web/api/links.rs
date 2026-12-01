@@ -20,12 +20,12 @@ const SURE_SIZES: [usize; 2] = [2, 3];
 
 /// The node each hop names, if one only: a whole key itself, or a prefix of
 /// two or three bytes that no other node known shares.
-struct Names {
+pub(super) struct Names {
     prefixes: HashMap<Vec<u8>, Option<Vec<u8>>>,
 }
 
 impl Names {
-    fn new(keys: &[Vec<u8>]) -> Self {
+    pub(super) fn new(keys: &[Vec<u8>]) -> Self {
         let mut prefixes: HashMap<Vec<u8>, Option<Vec<u8>>> = HashMap::new();
         for key in keys {
             for size in SURE_SIZES {
@@ -41,7 +41,7 @@ impl Names {
         Self { prefixes }
     }
 
-    fn node(&self, hop: &[u8]) -> Option<Vec<u8>> {
+    pub(super) fn node(&self, hop: &[u8]) -> Option<Vec<u8>> {
         if hop.len() == meshcore::PUBLIC_KEY_SIZE {
             return Some(hop.to_vec());
         }

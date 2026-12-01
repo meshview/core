@@ -5,8 +5,8 @@
 
 use crate::db::{
     DailySnapshot, HourCount, JobRun, LinkRow, MessageCount, MessageQuery, MessageRow, NodeDetail,
-    NodeListRow, NodeQuery, NodeRow, ObserverKind, PacketQuery, PacketRow, PathCount, PeriodCount,
-    Sighting, StatsRow, Summary,
+    NodeHourRow, NodeListRow, NodeQuery, NodeRow, ObserverKind, PacketQuery, PacketRow, PathCount,
+    PeriodCount, Sighting, StatsRow, Summary,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -366,6 +366,19 @@ pub async fn links_since(pool: &PgPool, since_us: i64) -> Result<Vec<LinkRow>> {
     .fetch_all(pool)
     .await
     .context("reading the mesh's links")
+}
+
+pub async fn node_hours_since(pool: &PgPool, since_us: i64) -> Result<Vec<NodeHourRow>> {
+    sqlx::query_as(
+        "SELECT node, CAST(sum(relayed) AS BIGINT) AS relayed, \
+         CAST(sum(adverts) AS BIGINT) AS adverts, \
+         CAST(sum(advert_observers) AS BIGINT) AS advert_observers \
+         FROM node_hour WHERE hour_us >= $1 GROUP BY node",
+    )
+    .bind(since_us)
+    .fetch_all(pool)
+    .await
+    .context("reading what the nodes did")
 }
 
 pub async fn node_keys(pool: &PgPool) -> Result<Vec<Vec<u8>>> {

@@ -121,6 +121,20 @@ CREATE TABLE path_hour (
 	PRIMARY KEY (hour_us, hash_size, hops)
 );
 
+-- What each node did in each hour, by what names it: its whole key, for its
+-- adverts, or a prefix of two or three bytes, for the flooded packets a path
+-- shows it relayed, each packet once however many observers heard it. Of its
+-- adverts, how many were heard and, adding up each one's, how many observers
+-- heard them. Fed as packets are heard, for the top nodes.
+CREATE TABLE node_hour (
+	hour_us BIGINT NOT NULL,
+	node BLOB NOT NULL,
+	relayed INTEGER NOT NULL,
+	adverts INTEGER NOT NULL,
+	advert_observers INTEGER NOT NULL,
+	PRIMARY KEY (hour_us, node)
+);
+
 -- Each UTC day's figures, recorded just after it ends, which outlive the data
 -- they were counted from: the nodes and observers active, the packets first
 -- heard, the times they were heard and the messages read.

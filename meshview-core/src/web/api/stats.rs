@@ -6,13 +6,15 @@
 //! Each answer is given again for a minute.
 
 use super::error::{ApiError, ErrorBody};
+use super::links::Names;
 use super::params::Params;
-use crate::meshcore::{self, Route};
+use crate::db::NodeHourRow;
+use crate::meshcore::{self, Route, to_hex};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 const HOUR_US: i64 = 3_600_000_000;
 const DAY_US: i64 = 86_400_000_000;
@@ -343,4 +345,185 @@ pub async fn snapshots(
         })
         .collect();
     Ok(Json(json!({"snapshots": snapshots})))
+}
+
+/// What a node did over the hours counted.
+#[derive(Debug, Default, Clone, PartialEq)]
+struct Doings {
+    relayed: i64,
+    adverts: i64,
+    advert_observers: i64,
+}
+
+/// What each node did, by the node, those of one node, by its key and by its
+/// prefixes, together; and the packets relayed by prefixes that name no node
+/// for sure, left out.
+fn doings(names: &Names, rows: &[NodeHourRow]) -> (HashMap<Vec<u8>, Doings>, i64) {
+    let mut nodes: HashMap<Vec<u8>, Doings> = HashMap::new();
+    let mut unnamed = 0;
+    for row in rows {
+        let Some(key) = names.node(&row.node) else {
+            unnamed += row.relayed;
+            continue;
+        };
+        let node = nodes.entry(key).or_default();
+        node.relayed += row.relayed;
+        node.adverts += row.adverts;
+        node.advert_observers += row.advert_observers;
+    }
+    (nodes, unnamed)
+}
+
+/// Top nodes
+///
+/// The nodes that did the most in the latest 24 hours, those that relayed the
+/// most flooded packets first, and then those whose adverts the most observers
+/// heard. A node relayed a packet when a path heard names it, by a prefix of
+/// two or three bytes no other node known shares: a mesh whose paths name
+/// hops by one byte shows none relayed. `adverts` are the node's own, proven
+/// by their signature, and `observers` how many observers heard each, on
+/// average, out of the `observers` active. `unnamed_relayed` are the packets
+/// relayed by prefixes that name no node for sure: one whose advert has not
+/// been heard yet, or two that share it.
+///
+/// The list is ranked once a minute; `type` keeps the nodes of that type, and
+/// it comes in pages of `limit` from `offset`.
+#[utoipa::path(
+    get,
+    path = "/stats/top",
+    tag = "stats",
+    params(
+        ("type" = Option<String>, Query, description = "Only nodes of this type: `chat`, `repeater`, `room` or `sensor`."),
+        ("limit" = Option<i64>, Query, description = "Up to this many, 1 to 500. Default 50."),
+        ("offset" = Option<i64>, Query, description = "Skip this many first. Default 0."),
+    ),
+    responses(
+        (status = 200, description = "The nodes, the top first", body = Object, example = json!({
+            "hours": 24, "observers": 3, "unnamed_relayed": 164, "total": 85,
+            "nodes": [{"public_key": "c14fe2c5…", "name": "Pastoriza🗼", "type": "repeater",
+                       "relayed": 412, "adverts": 9, "observers": 2.4}],
+        })),
+        (status = 400, description = "A parameter that is not valid", body = ErrorBody),
+        (status = 500, description = "They could not be read", body = ErrorBody),
+    )
+)]
+pub async fn top(State(state): State<AppState>, params: Params) -> Result<Json<Value>, ApiError> {
+    let wanted = params.text("type").map(str::to_string);
+    if let Some(wanted) = &wanted
+        && !["chat", "repeater", "room", "sensor"].contains(&wanted.as_str())
+    {
+        return Err(ApiError::bad_request(
+            "type must be chat, repeater, room or sensor",
+        ));
+    }
+    let limit = params
+        .int("limit", Some(50), Some(1), Some(500))?
+        .unwrap_or(50) as usize;
+    let offset = params.int("offset", Some(0), Some(0), None)?.unwrap_or(0) as usize;
+    let ranked = super::cached(&state, "stats/top".to_string(), || async {
+        let db = state.db()?;
+        let names = Names::new(&db.node_keys().await.map_err(internal)?);
+        let rows = db.node_hours_since(hours_ago(24)).await.map_err(internal)?;
+        let (doings, unnamed) = doings(&names, &rows);
+        let keys: Vec<Vec<u8>> = doings.keys().cloned().collect();
+        let known: HashMap<Vec<u8>, crate::db::NodeRow> = db
+            .nodes_by_key(&keys)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|node| (node.public_key.clone(), node))
+            .collect();
+        let mut nodes: Vec<(&Vec<u8>, &Doings)> = doings.iter().collect();
+        nodes.sort_by(|a, b| {
+            (b.1.relayed, b.1.advert_observers, b.1.adverts)
+                .cmp(&(a.1.relayed, a.1.advert_observers, a.1.adverts))
+                .then_with(|| a.0.cmp(b.0))
+        });
+        let nodes: Vec<Value> = nodes
+            .into_iter()
+            .map(|(key, did)| {
+                let node = known.get(key);
+                json!({
+                    "public_key": to_hex(key),
+                    "name": node.and_then(|n| n.name.clone()),
+                    "type": node
+                        .and_then(|n| n.node_type)
+                        .map(|code| meshcore::node_type_name(code as u8)),
+                    "relayed": did.relayed,
+                    "adverts": did.adverts,
+                    "observers": (did.adverts > 0).then(|| {
+                        (did.advert_observers as f64 / did.adverts as f64 * 10.0).round() / 10.0
+                    }),
+                })
+            })
+            .collect();
+        let observers = db.summary(hours_ago(24)).await.map_err(internal)?.observers;
+        Ok(json!({"observers": observers, "unnamed_relayed": unnamed, "nodes": nodes}))
+    })
+    .await?;
+    let nodes: Vec<&Value> = ranked["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|node| {
+            wanted
+                .as_deref()
+                .is_none_or(|wanted| node["type"] == wanted)
+        })
+        .collect();
+    Ok(Json(json!({
+        "hours": 24,
+        "observers": ranked["observers"],
+        "unnamed_relayed": ranked["unnamed_relayed"],
+        "total": nodes.len(),
+        "nodes": nodes.into_iter().skip(offset).take(limit).collect::<Vec<_>>(),
+    })))
+}
+
+#[cfg(test)]
+mod top_tests {
+    use super::*;
+
+    fn key(first: u8, second: u8) -> Vec<u8> {
+        let mut key = vec![0; meshcore::PUBLIC_KEY_SIZE];
+        key[0] = first;
+        key[1] = second;
+        key
+    }
+
+    fn row(node: &[u8], relayed: i64, adverts: i64, advert_observers: i64) -> NodeHourRow {
+        NodeHourRow {
+            node: node.to_vec(),
+            relayed,
+            adverts,
+            advert_observers,
+        }
+    }
+
+    #[test]
+    fn a_node_by_its_key_and_its_prefixes_is_one() {
+        let pastoriza = key(0xc1, 0x4f);
+        let names = Names::new(&[pastoriza.clone(), key(0xaa, 0x01), key(0xaa, 0x01)]);
+        let (doings, unnamed) = doings(
+            &names,
+            &[
+                row(&pastoriza, 0, 3, 7),
+                row(&[0xc1, 0x4f], 10, 0, 0),
+                row(&[0xc1, 0x4f, 0x00], 2, 0, 0),
+                // Shared by two, and known to none.
+                row(&[0xaa, 0x01], 50, 0, 0),
+                row(&[0x12, 0x34], 50, 0, 0),
+            ],
+        );
+        assert_eq!(doings.len(), 1);
+        assert_eq!(unnamed, 100);
+        assert_eq!(
+            doings[&pastoriza],
+            Doings {
+                relayed: 12,
+                adverts: 3,
+                advert_observers: 7
+            }
+        );
+    }
 }

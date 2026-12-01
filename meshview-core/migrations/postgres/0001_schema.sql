@@ -82,6 +82,15 @@ CREATE TABLE path_hour (
 	PRIMARY KEY (hour_us, hash_size, hops)
 );
 
+CREATE TABLE node_hour (
+	hour_us BIGINT NOT NULL,
+	node BYTEA NOT NULL,
+	relayed INTEGER NOT NULL,
+	adverts INTEGER NOT NULL,
+	advert_observers INTEGER NOT NULL,
+	PRIMARY KEY (hour_us, node)
+);
+
 CREATE TABLE daily_snapshot (
 	day_us BIGINT NOT NULL,
 	node_count INTEGER NOT NULL,

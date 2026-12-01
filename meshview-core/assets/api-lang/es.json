@@ -255,5 +255,12 @@
   "What the mesh did, hour by hour and day by day": "Lo que hizo la malla, hora a hora y día a día",
   "`days` is not an integer": "`days` no es un número entero",
   "`hour` (the default) or `day`, in UTC.": "`hour` (el predeterminado) o `day`, en UTC.",
-  "`type` (the default) or `route`.": "`type` (el predeterminado) o `route`."
+  "`type` (the default) or `route`.": "`type` (el predeterminado) o `route`.",
+  "Top nodes": "Nodos más activos",
+  "The list is ranked once a minute; `type` keeps the nodes of that type, and it comes in pages of `limit` from `offset`.": "La lista se ordena una vez por minuto; `type` deja los nodos de ese tipo, y llega en páginas de `limit` a partir de `offset`.",
+  "Up to this many, 1 to 500. Default 50.": "Hasta tantos, de 1 a 500. Por defecto 50.",
+  "Skip this many first. Default 0.": "Se salta antes tantos. Por defecto 0.",
+  "The nodes, the top first": "Los nodos, los más activos primero",
+  "Whether to link the top nodes.": "Si enlazar los nodos más activos.",
+  "The nodes that did the most in the latest 24 hours, those that relayed the most flooded packets first, and then those whose adverts the most observers heard. A node relayed a packet when a path heard names it, by a prefix of two or three bytes no other node known shares: a mesh whose paths name hops by one byte shows none relayed. `adverts` are the node's own, proven by their signature, and `observers` how many observers heard each, on average, out of the `observers` active. `unnamed_relayed` are the packets relayed by prefixes that name no node for sure: one whose advert has not been heard yet, or two that share it.": "Los nodos que más hicieron en las últimas 24 horas: primero los que más paquetes flood reenviaron, y después aquellos cuyos adverts oyeron más observadores. Un nodo reenvió un paquete cuando lo nombra un camino oído, por un prefijo de dos o tres bytes que no comparte ningún otro nodo conocido: en una malla cuyos caminos nombran los saltos con un byte no figura ningún reenvío. `adverts` son los del propio nodo, probados por su firma, y `observers` cuántos observadores oyeron cada uno, de media, de los `observers` activos. `unnamed_relayed` son los paquetes reenviados por prefijos que no nombran un nodo con seguridad: uno cuyo advert aún no se ha oído, o dos que lo comparten."
 }

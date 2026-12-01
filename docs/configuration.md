@@ -133,6 +133,7 @@ once it is restarted.
 | `chat` | boolean | `true` | Show the Chat link. |
 | `graphs` | boolean | `true` | Show the Mesh Graphs link. |
 | `stats` | boolean | `true` | Show the Stats link. |
+| `top` | boolean | `true` | Show the Top nodes link. |
 | `api` | boolean | `true` | Show the API documentation link. |
 | `map_top_left_lat` | number | `75.0` | Map bounds: latitude of the top left corner. |
 | `map_top_left_lon` | number | `-180.0` | Map bounds: longitude of the top left corner. |

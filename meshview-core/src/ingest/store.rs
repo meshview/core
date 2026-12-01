@@ -100,14 +100,18 @@ pub struct Store {
     /// The copies lately stored: by observer and bytes, their signal and when.
     recent: HashMap<(i64, Vec<u8>), (Signal, Instant)>,
     last_pruned: Instant,
-    /// The packets lately heard: the links counted for each, and its signer.
+    /// The packets lately heard: what was counted of each, and its signer.
     links: HashMap<i64, Links>,
     links_pruned: Instant,
 }
 
-/// What is remembered of a packet lately heard, for its links.
+/// What is remembered of a packet lately heard, so that each copy adds only
+/// what the earlier ones did not: its links, the hops that relayed it, and, an
+/// advert, the observers that heard it.
 struct Links {
     counted: HashSet<(Vec<u8>, Vec<u8>)>,
+    relayed: HashSet<Vec<u8>>,
+    heard_by: HashSet<[u8; 32]>,
     /// An advert's signer, known from its first copy.
     signer: Option<[u8; 32]>,
     at: Instant,
@@ -331,7 +335,12 @@ impl Store {
                 _ => {}
             }
         }
-        if packet.route().is_flood() && packet.payload_type() != payload_type::TRACE {
+        let flooded = packet.route().is_flood() && packet.payload_type() != payload_type::TRACE;
+        if flooded || packet.payload_type() == payload_type::ADVERT {
+            self.node_hour(&mut tx, id, &packet, signer, public_key, now)
+                .await?;
+        }
+        if flooded {
             self.links(&mut tx, id, &packet, signer, public_key, signal.snr, now)
                 .await?;
         }
@@ -468,6 +477,81 @@ impl Store {
         Ok(())
     }
 
+    /// What is remembered of a packet lately heard, with its signer when this
+    /// copy brings it.
+    fn remember(&mut self, packet_id: i64, signer: Option<[u8; 32]>) -> &mut Links {
+        let at = Instant::now();
+        if at.duration_since(self.links_pruned) > LINK_WINDOW {
+            self.links
+                .retain(|_, links| at.duration_since(links.at) < LINK_WINDOW);
+            self.links_pruned = at;
+        }
+        let memory = self.links.entry(packet_id).or_insert_with(|| Links {
+            counted: HashSet::new(),
+            relayed: HashSet::new(),
+            heard_by: HashSet::new(),
+            signer: None,
+            at,
+        });
+        memory.signer = memory.signer.or(signer);
+        memory
+    }
+
+    /// What this copy shows the nodes did, counted by the hour: the hops of a
+    /// flooded packet's path relayed it, when they are prefixes of two or three
+    /// bytes, as a byte names no node for sure; and an advert's signer sent it
+    /// and this observer heard it. Each packet counts once a hop, and an advert
+    /// once an observer.
+    async fn node_hour(
+        &mut self,
+        tx: &mut Tx<'_>,
+        packet_id: i64,
+        packet: &Packet<'_>,
+        signer: Option<[u8; 32]>,
+        observer: [u8; 32],
+        now: i64,
+    ) -> Result<()> {
+        let flooded = packet.route().is_flood() && packet.payload_type() != payload_type::TRACE;
+        let advert = packet.payload_type() == payload_type::ADVERT;
+        let memory = self.remember(packet_id, signer);
+        // (node, relayed, adverts, advert observers)
+        let mut counts: Vec<(Vec<u8>, i64, i64, i64)> = Vec::new();
+        if let Some(key) = memory.signer.filter(|_| advert) {
+            let first = memory.heard_by.is_empty();
+            if memory.heard_by.insert(observer) {
+                counts.push((key.to_vec(), 0, i64::from(first), 1));
+            }
+        }
+        let size = packet.path_hash_size();
+        if flooded && size >= 2 {
+            for hop in packet.path.chunks(size) {
+                if memory.relayed.insert(hop.to_vec()) {
+                    counts.push((hop.to_vec(), 1, 0, 0));
+                }
+            }
+        }
+        let hour_us = now / HOUR_US * HOUR_US;
+        for (node, relayed, adverts, observers) in counts {
+            tx.execute(
+                "INSERT INTO node_hour (hour_us, node, relayed, adverts, advert_observers) \
+                 VALUES (?, ?, ?, ?, ?) ON CONFLICT (hour_us, node) DO UPDATE SET \
+                 relayed = node_hour.relayed + excluded.relayed, \
+                 adverts = node_hour.adverts + excluded.adverts, \
+                 advert_observers = node_hour.advert_observers + excluded.advert_observers",
+                &[
+                    Arg::Int(hour_us),
+                    Arg::Bytes(&node),
+                    Arg::Int(relayed),
+                    Arg::Int(adverts),
+                    Arg::Int(observers),
+                ],
+            )
+            .await
+            .context("counting what a node did")?;
+        }
+        Ok(())
+    }
+
     /// The links a flooded packet's path shows, counted by the hour: each pair
     /// of hops one after the other, after its signer when it is an advert and
     /// before the observer that heard it. A packet counts once a link however
@@ -483,19 +567,7 @@ impl Store {
         snr: Option<f64>,
         now: i64,
     ) -> Result<()> {
-        let at = Instant::now();
-        if at.duration_since(self.links_pruned) > LINK_WINDOW {
-            self.links
-                .retain(|_, links| at.duration_since(links.at) < LINK_WINDOW);
-            self.links_pruned = at;
-        }
-        let memory = self.links.entry(packet_id).or_insert_with(|| Links {
-            counted: HashSet::new(),
-            signer: None,
-            at,
-        });
-        memory.signer = memory.signer.or(signer);
-
+        let memory = self.remember(packet_id, signer);
         let size = packet.path_hash_size().max(1);
         let hops: Vec<Vec<u8>> = memory
             .signer

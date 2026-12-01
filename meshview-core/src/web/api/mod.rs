@@ -51,6 +51,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(stats::observers))
         .routes(routes!(stats::paths))
         .routes(routes!(stats::snapshots))
+        .routes(routes!(stats::top))
 }
 
 /// The routes outside any version, at their own full paths.

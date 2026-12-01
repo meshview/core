@@ -56,6 +56,8 @@ pub struct Site {
     pub graphs: bool,
     /// Whether to link the statistics.
     pub stats: bool,
+    /// Whether to link the top nodes.
+    pub top: bool,
     /// Whether to link the map.
     pub map: bool,
     /// Whether to link this reference.
@@ -166,6 +168,7 @@ pub fn build(config: &Config) -> SiteConfig {
             everything: site.everything,
             graphs: site.graphs,
             stats: site.stats,
+            top: site.top,
             map: site.map,
             api: site.api,
             map_top_left_lat: site.map_top_left_lat,

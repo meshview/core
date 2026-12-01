@@ -28,6 +28,12 @@ async fn messages_are_stored_as_agreed() {
         ("observers", vec![2]),
         // Taken from the first advert, and kept.
         ("repeater", vec![1000]),
+        // The advert's path, C1 4F, once however many heard it; a byte names
+        // nobody.
+        ("relayed", vec![1]),
+        // The advert, heard by both observers, and the older one, by one; not
+        // the forged one.
+        ("adverts", vec![203]),
         // Public, #vigo and #galicia; not the one with a key of its own.
         ("messages", vec![3]),
         ("channels", vec![1]),

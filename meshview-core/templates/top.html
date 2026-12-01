@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block body_class %}mesh-data-page mesh-top-page{% endblock %}
+
+{% block css %}
+{% include "data-page-styles.html" %}
+<style>
+.top-container { width:100%; }
+#typeFilter { width:200px; }
+#nodesTable tbody tr { cursor:pointer; }
+/* The counts line up at the right, as figures do. */
+#nodesTable :is(th,td):nth-child(n+4) { text-align:right; }
+#nodesTable td:nth-child(n+4) { font-variant-numeric:tabular-nums; }
+#nodesTable .node-link { font-weight:600; }
+#nodesTable .c-key { font-family:var(--mesh-mono); font-size:12.5px; white-space:nowrap; }
+.node-unknown { color:var(--mesh-muted); }
+/* How many of the observers hear a node's adverts, on average: a pill of
+   good, fair or poor. */
+.good-x,.ok-x,.bad-x { display:inline-block; min-width:38px; padding:2px 8px; border-radius:var(--mesh-radius-xs); font-weight:600; font-size:12px; text-align:center; }
+.good-x { background:#e8f5ee; color:#187346; }
+.ok-x { background:#fff4d9; color:#8a6200; }
+.bad-x { background:#fff0ed; color:#b23d2f; }
+[data-theme="dark"] .good-x { background:#173a29; color:#7fd3a3; }
+[data-theme="dark"] .ok-x { background:#3a3015; color:#f0c76a; }
+[data-theme="dark"] .bad-x { background:#3e201c; color:#f2a093; }
+/* The technical style's stamps: square, the figure in mono. */
+[data-style="technical"] :is(.good-x,.ok-x,.bad-x) { border-radius:0; font-family:var(--mesh-mono); }
+
+/* Cards: the name and the average on top; the type and the counts, each
+   under its own word, below. */
+.mesh-data-page #nodesTable.is-cards tbody tr { grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"name name avg" "type relayed adverts"; gap:8px 14px; }
+#nodesTable.is-cards .c-key { display:none; }
+#nodesTable.is-cards .c-name { grid-area:name; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#nodesTable.is-cards .c-avg { grid-area:avg; justify-self:end; }
+#nodesTable.is-cards .c-type { grid-area:type; align-self:end; font-size:13px; color:var(--mesh-muted); }
+#nodesTable.is-cards .c-relayed { grid-area:relayed; }
+#nodesTable.is-cards .c-adverts { grid-area:adverts; }
+#nodesTable.is-cards :is(.c-relayed,.c-adverts) { text-align:right; font-size:13px; line-height:1.3; }
+#nodesTable.is-cards :is(.c-relayed,.c-adverts)::before { content:attr(data-label); display:block; color:var(--mesh-muted); font-size:11px; }
+.top-note { margin:0 0 12px; color:var(--mesh-muted); font-size:13px; }
+.top-note[hidden] { display:none; }
+.top-load-more { display:flex; align-items:center; justify-content:center; padding:20px 0 6px; color:var(--mesh-muted); font-size:13px; }
+.top-load-more[hidden] { display:none; }
+.top-range { margin:10px 0 0; text-align:center; color:var(--mesh-muted); font-size:12px; }
+.top-range:empty { display:none; }
+@media(max-width:700px) { #typeFilter { width:180px; } }
+</style>
+{% endblock %}
+
+{% block body %}
+
+<header class="data-heading is-compact">
+    <div class="data-title">
+        <h1>{{ "Top Traffic Nodes" | tr }}</h1>
+        <span id="node-count" class="data-count" aria-live="polite">0</span>
+        <span class="data-context">{{ "Last 24 hours" | tr }}</span>
+    </div>
+    <div class="data-actions">
+        <select id="typeFilter" class="mesh-select" aria-label="{{ "Node type" | tr }}">
+            <option value="">{{ "All types" | tr }}</option>
+            <option value="repeater">{{ "Repeater" | tr }}</option>
+            <option value="chat">{{ "Companion" | tr }}</option>
+            <option value="room">{{ "Room server" | tr }}</option>
+            <option value="sensor">{{ "Sensor" | tr }}</option>
+        </select>
+        <a class="mesh-button is-icon-mobile" href="/stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M4 20h14"/></svg><span class="mesh-button-label">{{ "View statistics" | tr }}</span><span class="mesh-go" aria-hidden="true">↗</span></a>
+    </div>
+</header>
+
+<div class="top-container">
+
+    <p id="top-note" class="top-note" hidden>{{ "No node relayed anything that can be told: the paths of this mesh name their hops by one byte, which many nodes share." | tr }}</p>
+    <p id="top-unnamed" class="top-note" hidden></p>
+
+    <div class="data-table-wrap" role="region" aria-label="{{ "Top Traffic Nodes" | tr }}" tabindex="0">
+    <table id="nodesTable" class="card-table top-table" data-cards-below="820">
+        <thead>
+            <tr>
+                <th>{{ "Name" | tr }}</th>
+                <th>{{ "Type" | tr }}</th>
+                <th>{{ "Key" | tr }}</th>
+                <th class="is-number" title="{{ "Flooded packets the paths heard show it relayed" | tr }}">{{ "Relayed" | tr }}</th>
+                <th class="is-number" title="{{ "Its own adverts, proven by their signature" | tr }}">{{ "Adverts" | tr }}</th>
+                <th class="is-number" title="{{ "Observers that heard each advert, on average" | tr }}">{{ "Observers" | tr }}</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+    </div>
+
+    <!-- Infinite scroll: the next page is requested as this comes into view. -->
+    <div id="top-load-more" class="top-load-more is-loading" hidden>{{ "Loading more nodes…" | tr }}</div>
+    <p id="top-range" class="top-range" aria-live="polite"></p>
+
+</div>
+
+<script>
+const PAGE_SIZE = 50;
+const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor"};
+let loadedRows = 0;
+let totalRows = 0;
+let loading = false;
+let requestId = 0;
+
+// The share of the observers active that heard each advert: most, some, few.
+function avgClass(average, observers) {
+    const share = observers ? average / observers : 0;
+    if (share >= 0.5) return "good-x";
+    if (share >= 0.25) return "ok-x";
+    return "bad-x";
+}
+
+function resetTable() {
+    document.querySelector("#nodesTable tbody").innerHTML = "";
+    loadedRows = 0;
+    totalRows = 0;
+    loading = false;
+    requestId++;
+    loadMore();
+}
+
+async function loadMore() {
+    if (loading || (loadedRows && loadedRows >= totalRows)) return;
+    loading = true;
+    const request = requestId;
+    const tbody = document.querySelector("#nodesTable tbody");
+    const loader = document.getElementById("top-load-more");
+    loader.hidden = false;
+
+    const url = new URL("/api/v1/stats/top", window.location.origin);
+    url.searchParams.set("limit", PAGE_SIZE);
+    url.searchParams.set("offset", loadedRows);
+    const type = document.getElementById("typeFilter").value;
+    if (type) url.searchParams.set("type", type);
+
+    let data = {};
+    try {
+        const res = await fetch(url);
+        data = await res.json();
+    } catch (err) {
+        console.error("Top nodes request failed", err);
+    }
+    // A type changed while waiting started a new list: drop this answer.
+    if (request !== requestId) return;
+
+    totalRows = data.total || 0;
+    const nodes = data.nodes || [];
+    if (!loadedRows && !nodes.length) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 6;
+        cell.className = "data-empty";
+        cell.textContent = MeshI18n.t("No node did anything in the latest 24 hours.");
+        row.append(cell);
+        tbody.append(row);
+    }
+    // Paths of one byte name nobody: say so, rather than show only zeros; and
+    // how much was relayed by hops not known for sure.
+    if (!loadedRows) {
+        const unnamed = data.unnamed_relayed || 0;
+        document.getElementById("top-note").hidden = !nodes.length || nodes[0].relayed > 0 || unnamed > 0;
+        const note = document.getElementById("top-unnamed");
+        note.hidden = !unnamed;
+        note.textContent = unnamed ? MeshI18n.t("{count} packets were relayed by hops whose node is not known for sure: its advert has not been heard yet, or another node shares its prefix.", {count: unnamed.toLocaleString(MeshI18n.language)}) : "";
+    }
+
+    // Mobile cards label the counters with the column headings.
+    const headings = [...document.querySelectorAll("#nodesTable thead th")].map(th => escapeHtml(th.textContent.trim()));
+    const number = value => Number(value).toLocaleString(MeshI18n.language);
+    for (const n of nodes) {
+        const href = `/node/${encodeURIComponent(n.public_key)}`;
+        const key = n.public_key.slice(0, 8);
+        const tr = document.createElement("tr");
+        tr.onclick = () => location.href = href;
+        const average = n.observers == null ? "—"
+            : `<span class="${avgClass(n.observers, data.observers)}" title="${escapeHtml(MeshI18n.t("Out of {count} observers", {count: data.observers}))}">${n.observers.toLocaleString(MeshI18n.language, {minimumFractionDigits: 1, maximumFractionDigits: 1})}</span>`;
+        tr.innerHTML = `
+            <td class="c-name"><a class="node-link" href="${href}" onclick="event.stopPropagation()">${n.name ? escapeHtml(n.name) : `<span class="node-unknown">${escapeHtml(key)}</span>`}</a></td>
+            <td class="c-type">${n.type ? MeshI18n.h(NODE_TYPES[n.type] || n.type) : "—"}</td>
+            <td class="c-key" title="${escapeHtml(n.public_key)}">${escapeHtml(key)}</td>
+            <td class="c-relayed" data-label="${headings[3] || ""}">${number(n.relayed)}</td>
+            <td class="c-adverts" data-label="${headings[4] || ""}">${number(n.adverts)}</td>
+            <td class="c-avg" title="${headings[5] || ""}">${average}</td>
+        `;
+        tbody.appendChild(tr);
+    }
+    loadedRows += nodes.length;
+    // Stop if the server returned nothing, even when its total says more remain.
+    if (!nodes.length) totalRows = loadedRows;
+
+    document.getElementById("node-count").textContent = totalRows;
+    document.getElementById("top-range").textContent = totalRows
+        ? MeshI18n.t("Showing {shown} of {total} nodes", {shown: loadedRows, total: totalRows}) : "";
+    const more = loadedRows < totalRows;
+    loader.hidden = !more;
+    loading = false;
+    // Keep loading while the loader is still on screen (short pages, tall windows).
+    if (more && loader.getBoundingClientRect().top < window.innerHeight + 400) loadMore();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) loadMore();
+    }, {rootMargin: "400px 0px"}).observe(document.getElementById("top-load-more"));
+    resetTable();
+    document.getElementById("typeFilter").onchange = resetTable;
+});
+</script>
+
+{% endblock %}

@@ -219,6 +219,7 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             "link_hour": null,
             "packet_hour": null,
             "path_hour": null,
+            "node_hour": null,
             "observer_stats": null,
         },
     });
@@ -250,6 +251,7 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             ("link_hour", "DELETE FROM link_hour WHERE hour_us < ?"),
             ("packet_hour", "DELETE FROM packet_hour WHERE hour_us < ?"),
             ("path_hour", "DELETE FROM path_hour WHERE hour_us < ?"),
+            ("node_hour", "DELETE FROM node_hour WHERE hour_us < ?"),
             (
                 "observer_stats",
                 "DELETE FROM observer_stats WHERE time_us < ?",

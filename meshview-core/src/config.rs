@@ -98,6 +98,7 @@ pub struct Site {
     pub everything: bool,
     pub graphs: bool,
     pub stats: bool,
+    pub top: bool,
     pub map: bool,
     pub api: bool,
     pub map_top_left_lat: f64,
@@ -128,6 +129,7 @@ impl Default for Site {
             everything: true,
             graphs: true,
             stats: true,
+            top: true,
             map: true,
             api: true,
             // The whole world, from Alaska to the south of Patagonia.
