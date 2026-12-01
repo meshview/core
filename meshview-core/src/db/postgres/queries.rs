@@ -7,6 +7,7 @@ use crate::db::{
     HourCount, JobRun, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow,
     Sighting, StatsRow,
 };
+use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
@@ -316,6 +317,36 @@ pub async fn observer_stats(
     .fetch_all(pool)
     .await
     .context("reading an observer's statistics")
+}
+
+pub async fn latest_advert(pool: &PgPool, public_key: &[u8]) -> Result<Option<(Vec<u8>, i64)>> {
+    sqlx::query_as(
+        "SELECT raw, first_seen_us FROM packet \
+         WHERE from_node_id = (SELECT id FROM node WHERE public_key = $1) AND payload_type = $2 \
+         ORDER BY first_seen_us DESC LIMIT 1",
+    )
+    .bind(public_key.to_vec())
+    .bind(i16::from(meshcore::payload_type::ADVERT))
+    .fetch_optional(pool)
+    .await
+    .context("reading a node's latest advert")
+}
+
+pub async fn flood_adverts(pool: &PgPool, public_key: &[u8], since_us: i64) -> Result<i64> {
+    let flooded = [Route::TransportFlood as i16, Route::Flood as i16];
+    sqlx::query_scalar(
+        "SELECT count(*) FROM packet \
+         WHERE from_node_id = (SELECT id FROM node WHERE public_key = $1) AND payload_type = $2 \
+         AND first_seen_us >= $3 AND route_type IN ($4, $5)",
+    )
+    .bind(public_key.to_vec())
+    .bind(i16::from(meshcore::payload_type::ADVERT))
+    .bind(since_us)
+    .bind(flooded[0])
+    .bind(flooded[1])
+    .fetch_one(pool)
+    .await
+    .context("counting a node's flooded adverts")
 }
 
 pub async fn node_packet_counts(

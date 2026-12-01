@@ -57,6 +57,19 @@
 .qr-url-container { border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-xs); background:var(--mesh-page); padding:12px; margin-bottom:16px; }
 .qr-url { display:block; max-height:80px; overflow:auto; overflow-wrap:anywhere; font:11px/1.6 var(--mesh-mono); color:var(--mesh-muted); text-align:left; }
 .qr-actions { display:flex; justify-content:center; }
+.node-checks { margin-bottom:14px; padding:16px 20px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); font-size:13px; }
+.node-checks[hidden] { display:none; }
+.node-checks h2 { display:flex; align-items:center; gap:8px; margin:0 0 10px; padding-bottom:10px; border-bottom:1px solid var(--mesh-border); color:var(--mesh-text); font-size:15px; font-weight:650; }
+.node-checks h2 .ti { color:var(--mesh-primary); font-size:18px; }
+.node-checks-intro { margin:0 0 8px; color:var(--mesh-muted); }
+.node-checks-list { margin:0; padding:0; list-style:none; }
+.node-checks-list li { display:grid; grid-template-columns:20px minmax(0,1fr); column-gap:8px; padding:8px 0; overflow-wrap:anywhere; }
+.node-checks-list li + li { border-top:1px solid var(--mesh-border); }
+.node-checks-list .ti { grid-row:span 2; font-size:17px; line-height:1.2; color:var(--mesh-muted); }
+.node-checks-list .is-warning .ti { color:#c27c0e; }
+[data-theme="dark"] .node-checks-list .is-warning .ti { color:#f1d38a; }
+.node-checks-list strong { color:var(--mesh-text); font-weight:600; }
+.node-checks-list span { color:var(--mesh-muted); }
 @media(max-width:1199px) { .node-info { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:700px) {
     .node-info { grid-template-columns:minmax(0,1fr); gap:10px; }
@@ -119,6 +132,19 @@
             <div data-observer hidden><strong>{{ "Packets heard (24h)" | tr }}</strong> <span id="info-heard">—</span></div>
         </section>
     </div>
+
+    <!-- Checks: shown only when something may be wrong. Each kind is a
+         template, filled in with its figures by loadNodeChecks(). -->
+    <section id="node-checks" class="node-checks" aria-labelledby="node-checks-heading" hidden>
+        <h2 id="node-checks-heading"><span class="ti ti-stethoscope" aria-hidden="true"></span> {{ "Diagnosis" | tr }}</h2>
+        <p class="node-checks-intro">{{ "What may be wrong with how this node is set up, from its latest adverts." | tr }}</p>
+        <ul id="node-checks-list" class="node-checks-list"></ul>
+    </section>
+    <template id="check-clock_behind"><li><strong>{{ "Clock behind" | tr }}</strong><span>{{ "Its latest advert is signed with a clock [value] behind. The nodes that took a later time from it ignore its new adverts as played again, so a change of its name or position does not reach them: setting its clock puts it right." | tr }}</span></li></template>
+    <template id="check-clock_ahead"><li><strong>{{ "Clock ahead" | tr }}</strong><span>{{ "Its latest advert is signed with a clock [value] ahead. Its adverts are taken now, but once its clock is put right the nodes that took them will ignore the next ones until the real time catches up: the sooner it is set, the shorter that is." | tr }}</span></li></template>
+    <template id="check-frequent_adverts"><li><strong>{{ "Frequent adverts" | tr }}</strong><span>{{ "It flooded [value] adverts in the latest 24 hours, more than the [limit] that the shortest interval the firmware allows sends. Every repeater relays each of them: a longer flood advert interval, or fewer sent by hand, leaves the airtime to everybody." | tr }}</span></li></template>
+    <template id="check-no_position"><li><strong>{{ "No position" | tr }}</strong><span>{{ "Its adverts carry no position, so no map can show where it is: setting its latitude and longitude puts it there." | tr }}</span></li></template>
+    <template id="check-default_name"><li><strong>{{ "Default name" | tr }}</strong><span>{{ "It still has the name the firmware gives it. A name of its own makes it easier to recognise." | tr }}</span></li></template>
 
     <div id="map" hidden></div>
 
@@ -448,6 +474,53 @@ async function exportPackets() {
     a.href = URL.createObjectURL(blob);
     a.download = `packets-${node.public_key.slice(0, 8)}.csv`;
     a.click();
+}
+
+/* ======================================================
+   DIAGNOSIS
+   ====================================================== */
+// How long a clock is off, in the largest unit it fills: hours, days, years.
+function formatOffset(secs) {
+    const units = [["year", 365 * 86400], ["day", 86400], ["hour", 3600]];
+    const [unit, size] = units.find(([, size]) => secs >= size) || units[units.length - 1];
+    return new Intl.NumberFormat(MeshI18n.language, {style: "unit", unit, unitDisplay: "long"})
+        .format(Math.floor(secs / size));
+}
+
+async function loadNodeChecks() {
+    let checks;
+    try {
+        const res = await fetch(`/api/v1/nodes/${encodeURIComponent(node.public_key)}/checks`);
+        if (!res.ok) return;
+        checks = (await res.json()).checks;
+    } catch (error) {
+        console.error(error);
+        return;
+    }
+    const list = document.getElementById("node-checks-list");
+    for (const check of checks) {
+        // A clock is told ahead or behind, by how far.
+        let kind = check.check;
+        let value = check.value;
+        if (kind === "clock_off") {
+            kind = value < 0 ? "clock_behind" : "clock_ahead";
+            value = formatOffset(Math.abs(value));
+        }
+        const template = document.getElementById(`check-${kind}`);
+        if (!template) continue;
+        const item = template.content.firstElementChild.cloneNode(true);
+        const figures = {value, limit: check.limit};
+        const text = item.querySelector("span");
+        text.textContent = text.textContent.replace(/\[(\w+)\]/g,
+            (part, name) => String(figures[name] ?? part));
+        item.classList.add(check.severity === "warning" ? "is-warning" : "is-info");
+        const icon = document.createElement("span");
+        icon.className = check.severity === "warning" ? "ti ti-alert-triangle" : "ti ti-info-circle";
+        icon.setAttribute("aria-hidden", "true");
+        item.prepend(icon);
+        list.append(item);
+    }
+    document.getElementById("node-checks").hidden = !list.children.length;
 }
 
 /* ======================================================
@@ -811,6 +884,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     fillInfo();
     setUpSharing();
+    loadNodeChecks();
     document.getElementById("copyUrlBtn").addEventListener("click", e => copyContactUrl(e.currentTarget));
     document.getElementById("copyQrBtn").addEventListener("click", e => copyContactUrl(e.currentTarget));
     document.getElementById("showQrBtn").addEventListener("click", showQrCode);

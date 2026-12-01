@@ -6,6 +6,7 @@
 pub mod error;
 pub mod params;
 
+mod checks;
 mod health;
 pub(crate) mod lang;
 mod nodes;
@@ -31,6 +32,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(nodes::node))
         .routes(routes!(nodes::stats))
         .routes(routes!(nodes::packet_counts))
+        .routes(routes!(checks::checks))
 }
 
 /// The routes outside any version, at their own full paths.

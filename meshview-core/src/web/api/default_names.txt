@@ -1,0 +1,183 @@
+# The names the MeshCore firmware gives a node until it is named: ADVERT_NAME
+# in its examples and in the build flags of its variants, and NONAME. Taken
+# from github.com/meshcore-dev/MeshCore at 75b04ef (2026-11-14); a companion
+# built with none is named after its key instead, which is checked apart.
+E22 Repeater
+EORA_S3-1262 Repeater
+EORA_S3-1262 Room
+ESPNow Bridge
+ESPNOW Repeater
+GAT562 EVB Pro Repeater
+GAT562 EVB Pro Room Server
+GAT562 Repeater
+GAT562 Room
+Generic ESPNow Room
+Heltec E213 Repeater
+Heltec E213 Room
+Heltec E290 Repeater
+Heltec E290 Room
+Heltec_Mesh_Pocket Repeater
+Heltec_Mesh_Pocket Room
+Heltec_Mesh_Solar Repeater
+Heltec_Mesh_Solar Room
+Heltec R8 Repeater
+Heltec R8 Room
+Heltec R8 Sensor
+Heltec RC32 Repeater
+Heltec RC32 Room
+Heltec RC32 Sensor
+Heltec Repeater
+Heltec Room
+Heltec Sensor
+Heltec_t096 Repeater
+Heltec_t096 Room
+Heltec_t096 Sensor
+Heltec_T114 Repeater
+Heltec_T114 Room
+Heltec T190 Repeater
+Heltec T190 Room
+Heltec_t1 Repeater
+Heltec_t1 Room
+Heltec_Tower_V2 Repeater
+Heltec_Tower_V2 Room
+Heltec Tracker V2 Sensor
+Heltec v3 Sensor
+Heltec v4 Sensor
+Heltec WP Repeater
+Heltec WP Room
+HT-CT62 Repeater
+HT-CT62 Sensor
+ikoka_handheld Repeater
+ikoka_handheld Room
+Ikoka Nano Repeater
+Ikoka Nano Room
+Ikoka Stick Repeater
+Ikoka Stick Room
+KeepteenLT1 Repeater
+KeepteenLT1 Room
+ME25LS01 Chat
+ME25LS01 Repeater
+ME25LS01 Room
+Meshadventurer Repeater
+Meshadventurer Room
+Meshimi Repeater
+Meshnology W12 Repeater
+Meshnology W12 Room
+Meshnology W12 Sensor
+MeshTracker X1 Repeater
+MeshTracker X1 Room
+Muzi Base Repeater
+Muzi Base Room
+Nano G2 Repeater
+Nano G2 Room
+Nibble Repeater
+Nibble Room
+NONAME
+PicoW Repeater
+ProMicro Repeater
+ProMicro Room
+ProMicro Sensor
+R1 Neo Repeater
+R1 Neo Sensor
+R1 Neo Test Room
+RAK11310 Repeater
+RAK11310 Room
+RAK3112 Repeater
+RAK3112 Room
+RAK3112 v3 Sensor
+RAK3401 1W Repeater
+RAK3401 Sensor
+RAK3x72 Repeater
+RAK3x72 Sensor
+RAK4631 Repeater
+RAK4631 Room Server
+RAK4631 Sensor
+RAK WM Repeater
+RAK WM Room
+RAK WM Sensor
+repeater
+RP2040-LoRa Repeater
+RP2040-LoRa Room
+RS232 Bridge
+SenseCap_Solar Repeater
+SenseCap_Solar Room
+sensor
+Station G2 Logging Repeater
+Station G2 Repeater
+Station G2 Room
+Station G3 ESP32 Logging Repeater
+Station G3 ESP32 Repeater
+Station G3 ESP32 Room
+t1000-e Repeater
+t1000-e Room
+T3S3-1262 Repeater
+T3S3-1262 Room
+T3S3-1276 Repeater
+T3S3-1276 Room
+T-Beam 1W ESPNow Bridge
+T-Beam 1W Repeater
+T-Beam 1W Room
+Tbeam Repeater
+Tbeam Room
+T-Beam S3 Supreme SX1262 Repeater
+T_Beam_S3_Supreme_SX1262 Room
+Tbeam SX1262 Repeater
+Tbeam SX1262 Room
+TDeck Repeater
+T-Echo Card Repeater
+T-Echo Card Room
+T-Echo-Lite Repeater
+T-Echo-Lite Room
+T-Echo Repeater
+T-Echo Room
+Tenstar C3 Repeater
+Test BBS
+Test Room
+T-ETH Elite Repeater
+T-ETH Elite Room
+Thinknode M2 Repeater
+Thinknode M2 Room Server
+ThinkNode_M3 Repeater
+ThinkNode_M3 Room
+ThinkNode_M4 Repeater
+ThinkNode_M4 Room
+Thinknode M5 Repeater
+Thinknode M5 Room Server
+ThinkNode M7 Repeater
+ThinkNode M7 Room Server
+ThinkNode M9 Repeater
+ThinkNode M9 Room Server
+ThinkNode Repeater
+ThinkNode Room
+T-Impulse-Plus Repeater
+tiny_relay Repeater
+tiny_relay Sensor
+Tlora C6 Repeater
+Tlora C6 Room
+TLora-V2.1-1.6 Repeater
+TLora-V2.1-1.6 Room
+Unit C6L Repeater
+Unit C6L Room
+Waveshare LR1121 Repeater
+Waveshare LR1121 Room
+WHY2025 Badge Repeater
+wio-e5-mini Repeater
+wio-e5-mini Sensor
+WIO-E5 Repeater
+WioTrackerL1 Repeater
+WioTrackerL1 Room
+WM1110 Repeater
+WM1110 Room
+Xiao C3 Repeater
+Xiao C3 Room
+Xiao C6 Repeater
+Xiao_nrf52 Repeater
+Xiao_nrf52 Room
+Xiao Repeater
+Xiao Room
+Xiao S3 Repeater
+XiaoS3 Repeater
+Xiao S3 Room
+XiaoS3 Room
+XiaoS3 sensor
+Xiao S3 Sensor

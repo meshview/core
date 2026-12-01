@@ -78,6 +78,11 @@ async fn the_packets_are_answered_as_read() {
         .map(|count| count["packets"].as_i64().unwrap())
         .sum();
     assert_eq!(sent, 2);
+    // Its adverts are signed in 1970: a clock never set, and nothing else.
+    assert_eq!(
+        nodes[13]["checks"],
+        json!([{"check": "clock_off", "severity": "warning", "value": true, "limit": null}])
+    );
     assert!(
         all["nodes"]
             .as_array()

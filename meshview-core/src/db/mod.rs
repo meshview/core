@@ -258,6 +258,16 @@ impl Reader {
         on!(self, node_packet_counts(public_key, since_us, heard))
     }
 
+    /// A node's latest advert, as it came, and when it was first heard.
+    pub async fn latest_advert(&self, public_key: &[u8]) -> Result<Option<(Vec<u8>, i64)>> {
+        on!(self, latest_advert(public_key))
+    }
+
+    /// How many flooded adverts a node sent since a time.
+    pub async fn flood_adverts(&self, public_key: &[u8], since_us: i64) -> Result<i64> {
+        on!(self, flood_adverts(public_key, since_us))
+    }
+
     /// The nodes with these public keys.
     pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
         on!(self, nodes_by_key(keys))

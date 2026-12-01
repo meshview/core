@@ -286,7 +286,7 @@ pub async fn node(
 }
 
 /// The public key in a path, or a 404.
-fn path_key(key: &str) -> Result<Vec<u8>, ApiError> {
+pub(super) fn path_key(key: &str) -> Result<Vec<u8>, ApiError> {
     meshcore::from_hex(key)
         .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
         .ok_or_else(|| ApiError::not_found("No such node"))

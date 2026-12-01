@@ -401,6 +401,15 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     answers.push(untimed(
         get(format!("/api/v1/nodes/{repeater}/packet_counts")).await,
     ));
+    // What may be wrong with the repeater: how far its clock is off depends on
+    // when this ran, so only whether it is behind.
+    let mut checks = get(format!("/api/v1/nodes/{repeater}/checks")).await;
+    for check in checks["checks"].as_array_mut().unwrap() {
+        if check["check"] == "clock_off" {
+            check["value"] = Value::Bool(check["value"].as_i64().unwrap() < 0);
+        }
+    }
+    answers.push(checks);
     answers
 }
 

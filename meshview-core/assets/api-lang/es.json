@@ -164,5 +164,15 @@
   "How many packets of each type a node sent, or with `heard`, as an observer heard, in each hour, oldest first; hours with none are left out. What a node is proven to have sent are its adverts.": "Cuántos paquetes de cada tipo envió un nodo o, con `heard`, oyó como observador, en cada hora, de los más antiguos a los más recientes; las horas sin ninguno no aparecen. Lo que se puede probar que envió un nodo son sus adverts.",
   "Only packets from this time, in microseconds since the epoch; no earlier than 30 days ago, which is also the default.": "Solo los paquetes desde este momento, en microsegundos desde la época; no antes de hace 30 días, que es también el valor por defecto.",
   "The packets it heard, as an observer, rather than those it sent.": "Los paquetes que oyó como observador, en lugar de los que envió.",
-  "The counts, maybe none": "Los recuentos, quizá ninguno"
+  "The counts, maybe none": "Los recuentos, quizá ninguno",
+  "Node checks": "Comprobaciones de un nodo",
+  "What may be wrong with how a node is set up, as its adverts show it, and only what its owner can put right: a clock more than an hour off, in its latest advert: behind, the nodes that took a later time from it drop its adverts as played again, and ahead, they will once it is put right; more flooded adverts in the latest 24 hours than the 8 that the shortest interval the firmware allows sends; a repeater or room server with no position in its latest advert, which no map can show; and the name the firmware gives a node until it is named.": "Lo que puede estar mal en la configuración de un nodo, según muestran sus adverts, y solo lo que su dueño puede arreglar: un reloj desfasado más de una hora en su último advert (si va atrasado, los nodos que tomaron de él una hora posterior descartan sus adverts como repetidos, y si va adelantado, lo harán cuando se ponga en hora); más adverts flood en las últimas 24 horas que los 8 que envía el intervalo más corto que permite el firmware; un repetidor o room server sin posición en su último advert, que ningún mapa puede mostrar; y el nombre que el firmware da a un nodo hasta que se le pone uno.",
+  "What may be wrong, maybe nothing": "Lo que puede estar mal, quizá nada",
+  "No node has this key": "Ningún nodo tiene esta clave",
+  "What may be wrong, warnings first; none when nothing is.": "Lo que puede estar mal, primero los avisos; ninguno cuando no hay nada.",
+  "One thing that may be wrong with how a node is set up.": "Una cosa que puede estar mal en la configuración de un nodo.",
+  "What it is: `clock_off`, `frequent_adverts`, `no_position` or `default_name`.": "Qué es: `clock_off`, `frequent_adverts`, `no_position` o `default_name`.",
+  "`warning` or `info`.": "`warning` o `info`.",
+  "What was found: how many seconds its clock is ahead, or behind when negative, or the flooded adverts of the latest day; null when there is no figure.": "Lo que se encontró: cuántos segundos va adelantado su reloj, o atrasado si es negativo, o los adverts flood del último día; null cuando no hay cifra.",
+  "What it should be at most: the flooded adverts of a day.": "Lo que debería ser como mucho: los adverts flood de un día."
 }
