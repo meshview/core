@@ -105,6 +105,12 @@ async fn the_packets_are_answered_as_read() {
     assert_eq!(nodes[17]["adverts"], 2);
     assert_eq!(nodes[17]["observers"][0]["heard"], 2);
     assert_eq!(nodes[17]["observers"][1]["min_hops"], 0);
+    // The links between nodes known for sure: the repeater and the observer
+    // that heard it straight; the hops of the paths are prefixes of nodes
+    // not heard of.
+    assert_eq!(nodes[18]["links"].as_array().unwrap().len(), 1);
+    assert!(nodes[18]["unnamed"].as_i64().unwrap() > 0);
+    assert!(nodes[19]["packets"].as_i64().unwrap() > 0);
     // Its adverts are signed in 1970: a clock never set, and nothing else.
     assert_eq!(
         nodes[13]["checks"],

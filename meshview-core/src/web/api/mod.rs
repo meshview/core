@@ -10,6 +10,7 @@ mod checks;
 mod coverage;
 mod health;
 pub(crate) mod lang;
+mod links;
 mod nodes;
 pub(crate) mod packets;
 mod radio;
@@ -38,6 +39,8 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(coverage::coverage))
         .routes(routes!(radio::neighbours_of))
         .routes(routes!(radio::reach))
+        .routes(routes!(links::links))
+        .routes(routes!(packets::count))
 }
 
 /// The routes outside any version, at their own full paths.

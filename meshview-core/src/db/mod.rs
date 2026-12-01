@@ -279,6 +279,21 @@ impl Reader {
         on!(self, links_of(hops, since_us))
     }
 
+    /// Every link since a time, each pair once with its figures added up.
+    pub async fn links_since(&self, since_us: i64) -> Result<Vec<LinkRow>> {
+        on!(self, links_since(since_us))
+    }
+
+    /// Every node's public key.
+    pub async fn node_keys(&self) -> Result<Vec<Vec<u8>>> {
+        on!(self, node_keys())
+    }
+
+    /// How many packets were first heard since a time.
+    pub async fn packet_count(&self, since_us: i64) -> Result<i64> {
+        on!(self, packet_count(since_us))
+    }
+
     /// The latest flooded adverts a node sent, latest first.
     pub async fn latest_flood_adverts(&self, public_key: &[u8], limit: i64) -> Result<Vec<i64>> {
         on!(self, latest_flood_adverts(public_key, limit))

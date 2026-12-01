@@ -422,6 +422,9 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     answers.push(untimed(
         get(format!("/api/v1/nodes/{repeater}/reach")).await,
     ));
+    // The mesh's links, and how many packets there are.
+    answers.push(untimed(get("/api/v1/links".into()).await));
+    answers.push(get("/api/v1/packets/count".into()).await);
     answers
 }
 

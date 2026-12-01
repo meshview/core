@@ -344,6 +344,35 @@ pub async fn links_of(pool: &SqlitePool, hops: &[Vec<u8>], since_us: i64) -> Res
         .context("reading a node's links")
 }
 
+pub async fn links_since(pool: &SqlitePool, since_us: i64) -> Result<Vec<LinkRow>> {
+    sqlx::query_as(
+        "SELECT from_hop, to_hop, CAST(sum(packets) AS BIGINT) AS packets, \
+         CAST(sum(snr_sum) AS DOUBLE PRECISION) AS snr_sum, \
+         CAST(sum(snr_count) AS BIGINT) AS snr_count, \
+         CAST(max(snr_max) AS DOUBLE PRECISION) AS snr_max, max(last_us) AS last_us \
+         FROM link_hour WHERE hour_us >= ? GROUP BY from_hop, to_hop",
+    )
+    .bind(since_us)
+    .fetch_all(pool)
+    .await
+    .context("reading the mesh's links")
+}
+
+pub async fn node_keys(pool: &SqlitePool) -> Result<Vec<Vec<u8>>> {
+    sqlx::query_scalar("SELECT public_key FROM node")
+        .fetch_all(pool)
+        .await
+        .context("reading the nodes' keys")
+}
+
+pub async fn packet_count(pool: &SqlitePool, since_us: i64) -> Result<i64> {
+    sqlx::query_scalar("SELECT count(*) FROM packet WHERE first_seen_us >= ?")
+        .bind(since_us)
+        .fetch_one(pool)
+        .await
+        .context("counting the packets")
+}
+
 pub async fn latest_flood_adverts(
     pool: &SqlitePool,
     public_key: &[u8],

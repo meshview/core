@@ -383,6 +383,35 @@ pub async fn packet(
     Ok(Json(answer))
 }
 
+/// Packet count
+///
+/// How many packets were first heard since a time: a range of the index on
+/// that time, however big the database.
+#[utoipa::path(
+    get,
+    path = "/packets/count",
+    tag = "packets",
+    params(
+        ("since" = Option<i64>, Query, description = "Only packets first heard from this time, in microseconds since the epoch. Default: a day ago."),
+    ),
+    responses(
+        (status = 200, description = "The count", body = Object, example = json!({"packets": 4124})),
+        (status = 400, description = "`since` is not an integer", body = ErrorBody),
+        (status = 500, description = "They could not be counted", body = ErrorBody),
+    )
+)]
+pub async fn count(State(state): State<AppState>, params: Params) -> Result<Json<Value>, ApiError> {
+    let since = params
+        .int("since", None, Some(0), None)?
+        .unwrap_or_else(|| super::now_us() - 86_400_000_000);
+    let packets = state
+        .db()?
+        .packet_count(since)
+        .await
+        .map_err(|e| ApiError::internal("Failed to count the packets", &e))?;
+    Ok(Json(json!({"packets": packets})))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
