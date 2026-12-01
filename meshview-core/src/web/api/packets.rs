@@ -67,8 +67,9 @@ pub struct PacketDoc {
     /// By how many observers.
     #[schema(example = 2)]
     observers: i64,
-    /// The fewest hops it was heard after, of a flood; for a direct packet,
-    /// the fewest still to go.
+    /// Of a flood, the fewest hops it was heard after. Of a direct packet,
+    /// whose path is the way still to go, the hops it had left when first
+    /// heard, which is the most of its route that was heard.
     #[schema(example = 4)]
     hops: Option<i64>,
     /// The best signal it was heard with, in dB, when an observer said.
@@ -187,10 +188,14 @@ fn listed(row: &PacketRow, sightings: &[Sighting]) -> Value {
     let mut observers: Vec<&[u8]> = sightings.iter().map(|s| &s.observer_key[..]).collect();
     observers.sort();
     observers.dedup();
-    let hops = sightings
-        .iter()
-        .map(|s| s.path.len() as i64 / s.path_hash_size.max(1))
-        .min();
+    let hops_of = |s: &Sighting| s.path.len() as i64 / s.path_hash_size.max(1);
+    let direct = packet.as_ref().is_some_and(|p| !p.route().is_flood());
+    // Sightings come earliest first.
+    let hops = if direct {
+        sightings.first().map(hops_of)
+    } else {
+        sightings.iter().map(hops_of).min()
+    };
     let best_snr = sightings
         .iter()
         .filter_map(|s| s.snr)
@@ -376,6 +381,47 @@ pub async fn packet(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sighting(path: &[u8], rx_time_us: i64) -> Sighting {
+        Sighting {
+            packet_id: 1,
+            observer_key: vec![1; 32],
+            observer_name: None,
+            rx_time_us,
+            path: path.to_vec(),
+            path_hash_size: 2,
+            snr: None,
+            rssi: None,
+            score: None,
+        }
+    }
+
+    fn row(raw: &[u8]) -> PacketRow {
+        PacketRow {
+            id: 1,
+            payload_type: 0,
+            route_type: i64::from(raw[0] & 3),
+            raw: raw.to_vec(),
+            first_seen_us: 0,
+            channel: None,
+            sender_name: None,
+            text: None,
+        }
+    }
+
+    /// Heard at Pastoriza on 2026-12-01: a direct request sent towards C14F,
+    /// then forwarded by it with nothing left to go.
+    #[test]
+    fn a_direct_packet_counts_the_hops_it_had_left() {
+        let raw = meshcore::from_hex("0241C14F3CADC63938AA2BF74CD3976B6DE3BC9D").unwrap();
+        let heard = [sighting(&[0xC1, 0x4F], 1), sighting(&[], 2)];
+        assert_eq!(listed(&row(&raw), &heard)["hops"], 1);
+
+        // A flood counts the fewest it was heard after.
+        let mut flood = raw.clone();
+        flood[0] = 0x01;
+        assert_eq!(listed(&row(&flood), &heard)["hops"], 0);
+    }
 
     #[test]
     fn ids_are_hex_both_ways() {

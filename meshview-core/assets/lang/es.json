@@ -43,6 +43,7 @@
     "default": "por defecto",
     "Detailed": "Detallado",
     "Details": "Detalles",
+    "Direct: {hops} hops still to go": "Dirigido: le quedaban {hops} saltos",
     "Dismiss announcement": "Cerrar aviso",
     "encrypted": "cifrado",
     "Error Details": "Detalles del error",

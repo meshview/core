@@ -111,7 +111,6 @@
   "Packets": "Paquetes",
   "Pages of up to `limit`; older ones by passing `next_before` as `before`. To follow new packets, poll with `since` set to the `latest_time_us` of the previous answer.": "Páginas de hasta `limit`; las anteriores pasando `next_before` como `before`. Para seguir los paquetes nuevos, consulta con `since` igual al `latest_time_us` de la respuesta anterior.",
   "The best signal it was heard with, in dB, when an observer said.": "La mejor señal con que se oyó, en dB, cuando algún observador la dio.",
-  "The fewest hops it was heard after, of a flood; for a direct packet, the fewest still to go.": "Los menos saltos tras los que se oyó, en un flood; en un paquete directo, los menos que le quedaban.",
   "The latest packets, latest first, each with how often and how well it was heard and what can be read of it.": "Los últimos paquetes, el más reciente primero, cada uno con cuántas veces y cómo de bien se oyó y lo que se puede leer de él.",
   "The packet": "El paquete",
   "The packet's id, in hexadecimal.": "El id del paquete, en hexadecimal.",
@@ -123,5 +122,6 @@
   "Up to this many, 1 to 1000. Default 50.": "Hasta este número, de 1 a 1000. Por defecto 50.",
   "What can be read of it without keys, and with the channels read; see the packet's own answer.": "Lo que se puede leer de él sin claves, y con los canales que se leen; ver la respuesta del propio paquete.",
   "When it was first heard, in microseconds.": "Cuándo se oyó por primera vez, en microsegundos.",
-  "When the page is full, the time of the oldest: `before` for the next page.": "Cuando la página está llena, el momento del más antiguo: `before` para la siguiente página."
+  "When the page is full, the time of the oldest: `before` for the next page.": "Cuando la página está llena, el momento del más antiguo: `before` para la siguiente página.",
+  "Of a flood, the fewest hops it was heard after. Of a direct packet, whose path is the way still to go, the hops it had left when first heard, which is the most of its route that was heard.": "De un flood, los menos saltos tras los que se oyó. De un paquete directo, cuyo path es el camino que le queda, los saltos que le quedaban la primera vez que se oyó, que es lo más de su ruta que se llegó a oír."
 }

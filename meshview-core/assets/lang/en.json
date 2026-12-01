@@ -42,6 +42,7 @@
     "default": "default",
     "Detailed": "Detailed",
     "Details": "Details",
+    "Direct: {hops} hops still to go": "Direct: {hops} hops still to go",
     "Dismiss announcement": "Dismiss announcement",
     "encrypted": "encrypted",
     "Error Details": "Error Details",

@@ -164,7 +164,13 @@ function fillFigures(row, pkt) {
     fill(".c-heard", pkt.heard
         ? (pkt.observers < pkt.heard ? `${pkt.heard} (${pkt.observers})` : String(pkt.heard))
         : null);
-    fill(".c-hops", pkt.hops != null ? String(pkt.hops) : null);
+    // A direct packet's path is the way still to go: shown as such.
+    const direct = pkt.route === "DIRECT" || pkt.route === "TRANSPORT_DIRECT";
+    const hops = row.querySelector(".c-hops");
+    fill(".c-hops", pkt.hops == null ? null : direct && pkt.hops > 0 ? `→\u00a0${pkt.hops}` : String(pkt.hops));
+    hops.title = direct && pkt.hops > 0
+        ? MeshI18n.t("Direct: {hops} hops still to go", {hops: pkt.hops})
+        : "";
     fill(".c-snr", pkt.best_snr != null ? `${formatNumber(pkt.best_snr)}\u00a0dB` : null);
 }
 
