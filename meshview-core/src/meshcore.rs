@@ -768,6 +768,44 @@ mod tests {
     }
 
     #[test]
+    fn a_discovery_heard_on_mesh_gal_is_read() {
+        // An app asking for repeaters, as observed on 2026-12-01, and the
+        // answer of the repeater Pastoriza two seconds later.
+        let request = from_hex("2E008004354B3688").unwrap();
+        let request = Packet::parse(&request).unwrap();
+        assert_eq!(request.payload_type(), payload_type::CONTROL);
+        assert_eq!(request.route(), Route::Direct);
+        assert_eq!(
+            clear(request.payload_type(), request.payload),
+            Clear::DiscoverRequest {
+                types: 1 << node_type::REPEATER,
+                prefix_only: false,
+                tag: 0x8836_4b35,
+                since: 0
+            }
+        );
+        let response = from_hex(concat!(
+            "2E00922E354B3688",
+            "C14FE2C5C76E6F880E7E007FDC260B9A1091A8D777A17AAC98D9A2E66EAFCC8E"
+        ))
+        .unwrap();
+        let response = Packet::parse(&response).unwrap();
+        let Clear::DiscoverResponse {
+            node_type,
+            snr,
+            tag,
+            key,
+        } = clear(response.payload_type(), response.payload)
+        else {
+            panic!("not an answer")
+        };
+        assert_eq!(node_type, node_type::REPEATER);
+        assert_eq!(f64::from(snr) / 4.0, 11.5);
+        assert_eq!(tag, 0x8836_4b35);
+        assert_eq!(to_hex(&key)[..8], *"c14fe2c5");
+    }
+
+    #[test]
     fn a_discovery_is_read_as_the_firmware_writes_it() {
         // sendNodeDiscoverReq: repeaters asked for, a tag, since 0.
         let request = [0x80, 1 << node_type::REPEATER, 4, 3, 2, 1, 0, 0, 0, 0];
