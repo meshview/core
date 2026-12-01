@@ -1,0 +1,505 @@
+{% extends "base.html" %}
+{% component chart_tools(chart: string, export_label: string) %}<button type="button" class="chart-tool expand-btn" data-chart="{{ chart }}" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
+        <button type="button" class="chart-tool export-btn" data-chart="{{ chart }}" title="{{ export_label }}" aria-label="{{ export_label }}"><span class="ti ti-download" aria-hidden="true"></span></button>{% endcomponent chart_tools %}
+{% block body_class %}mesh-data-page mesh-stats-page{% endblock %}
+
+{% block css %}
+{% include "data-page-styles.html" %}
+{% include "chart-styles.html" %}
+<style>
+.main-container { width:100%; }
+.stats-metrics { margin-bottom:14px; }
+.stats-chart-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.card-section { min-width:0; display:flex; flex-direction:column; gap:10px; padding:16px 20px 20px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
+.chart-head { display:flex; align-items:center; gap:12px; padding-bottom:8px; border-bottom:1px solid var(--mesh-border); }
+.section-header { flex:1; min-width:0; font-size:15px; font-weight:600; line-height:1.35; color:var(--mesh-text); margin:0; }
+.chart-tools { display:flex; gap:4px; margin-left:auto; }
+.chart-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; min-height:31px; }
+.chart-filter { width:auto; max-width:100%; }
+.chart-wrap { position:relative; }
+.chart-overlay { position:absolute; top:0; left:0; z-index:1; }
+.total-count,.chart-note { font-size:12px; color:var(--mesh-muted); margin:0; }
+/* Under a card's title, a note takes the room its words do: the shared chart
+   styles size it for the row of a chart's controls. */
+.card-section > .chart-note { flex:none; }
+/* A chart keeps its height: stretched with its card, it would measure itself
+   again as it grows, and grow again. The two cards of a row have the same
+   lines under their titles, so they come out as tall. */
+.chart { width:100%; min-width:0; height:340px; flex:none; }
+.chart-empty-note { display:flex; align-items:center; justify-content:center; height:340px; margin:0; color:var(--mesh-muted); font-size:13px; text-align:center; }
+.chart-empty-note[hidden] { display:none; }
+.chart[hidden] { display:none; }
+@media(max-width:1000px) { .stats-chart-grid { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:700px) { .card-section { padding:12px 14px 14px; gap:8px; } .chart { height:320px; } }
+</style>
+{% endblock %}
+
+{% block head %}
+<script src="/static/vendor/echarts-6.1.0/dist/echarts.min.js"></script>
+<script src="/static/chart-kit.js"></script>
+<script src="/static/packet-what.js"></script>
+{% endblock %}
+
+{% block body %}
+<div class="main-container">
+    <header class="data-heading is-compact"><div class="data-title"><h1>{{ "Mesh statistics" | tr }}</h1></div></header>
+
+    {% set export_csv = "Export CSV" | tr %}
+
+    <section class="mesh-metrics stats-metrics" aria-label="{{ "Network summary" | tr }}">
+        <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v8M16 4.5v7M12 5v16M8 5.5v5M4 6v4M20 8h-16"/></svg></span><strong id="summary_nodes">—</strong><span class="mesh-metric-name">{{ "Nodes" | tr }}</span><small id="summary_active">&nbsp;</small></div></div>
+        <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9l-8 4.5l-8 -4.5v-9l8 -4.5M12 12l8 -4.5M12 12v9M12 12l-8 -4.5"/></svg></span><strong id="summary_packets">—</strong><span class="mesh-metric-name">{{ "Packets" | tr }}</span><small>{{ "Last 24 hours" | tr }}</small></div></div>
+        <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/></svg></span><strong id="summary_sightings">—</strong><span class="mesh-metric-name">{{ "Times heard" | tr }}</span><small>{{ "Last 24 hours" | tr }}</small></div></div>
+        <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2zM17 17v.01M13 17v.01M15 13v-2M11.75 8.75a4 4 0 0 1 6.5 0M8.5 6.5a8 8 0 0 1 13 0"/></svg></span><strong id="summary_observers">—</strong><span class="mesh-metric-name">{{ "Observers" | tr }}</span><small>{{ "Last 24 hours" | tr }}</small></div></div>
+    </section>
+
+    {% set ranges %}
+            <option value="7">{{ "7 days" | tr }}</option>
+            <option value="14">{{ "14 days" | tr }}</option>
+            <option value="30">{{ "1 month" | tr }}</option>
+            <option value="183">{{ "6 months" | tr }}</option>
+            <option value="365">{{ "1 year" | tr }}</option>
+            <option value="all" selected>{{ "All" | tr }}</option>
+    {% endset %}
+
+    <div class="stats-chart-grid">
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Daily packets" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_daily_packets" export_label={export_csv} />}}</div>
+        </div>
+        <div class="chart-wrap">
+            <select id="snapshotPacketsRange" class="mesh-select chart-filter chart-overlay" aria-label="{{ "Daily packets timeframe" | tr }}">{{ ranges }}</select>
+            <div id="chart_daily_packets" class="chart"></div>
+            <p class="chart-empty-note" hidden>{{ "Each day is recorded once it is over: the first will be here tomorrow." | tr }}</p>
+        </div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Daily active nodes and observers" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_daily_nodes" export_label={export_csv} />}}</div>
+        </div>
+        <div class="chart-wrap">
+            <select id="snapshotNodesRange" class="mesh-select chart-filter chart-overlay" aria-label="{{ "Daily nodes timeframe" | tr }}">{{ ranges }}</select>
+            <div id="chart_daily_nodes" class="chart"></div>
+            <p class="chart-empty-note" hidden>{{ "Each day is recorded once it is over: the first will be here tomorrow." | tr }}</p>
+        </div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Packet types · last 24 hours" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_packet_types" export_label={export_csv} />}}</div>
+        </div>
+        <div id="chart_packet_types" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Packets by route · last 24 hours" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_packets_route" export_label={export_csv} />}}</div>
+        </div>
+        <div id="chart_packets_route" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Packets per hour · all types" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_hourly_packets" export_label={export_csv} />}}</div>
+        </div>
+        <div class="chart-controls"><span id="total_hourly_packets" class="total-count"></span></div>
+        <div id="chart_hourly_packets" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Copies per packet · last 24 hours" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_copies" export_label={export_csv} />}}</div>
+        </div>
+        <p class="chart-note">{{ "How many times each packet of a type was heard, on average, by all the observers together." | tr }}</p>
+        <div id="chart_copies" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Messages per hour" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_hourly_messages" export_label={export_csv} />}}</div>
+        </div>
+        <div class="chart-controls"><span id="total_hourly_messages" class="total-count"></span></div>
+        <div id="chart_hourly_messages" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Messages per day · last 14 days" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_daily_messages" export_label={export_csv} />}}</div>
+        </div>
+        <div class="chart-controls"><span id="total_daily_messages" class="total-count"></span></div>
+        <div id="chart_daily_messages" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Messages by channel · last 24 hours" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_messages_channel" export_label={export_csv} />}}</div>
+        </div>
+        <div class="chart-controls"><span id="total_messages_channel" class="total-count"></span></div>
+        <div id="chart_messages_channel" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Busiest channels · last 7 days" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_busiest_channels" export_label={export_csv} />}}</div>
+        </div>
+        <p class="chart-note">{{ "The channels read with the most messages, but those hidden." | tr }}</p>
+        <div id="chart_busiest_channels" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Node types" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_node_types" export_label={export_csv} />}}</div>
+        </div>
+        <p class="chart-note">{{ "The nodes heard of in the last 3 days, by the type their adverts say." | tr }}</p>
+        <div id="chart_node_types" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Path hash sizes · last 24 hours" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_hash_sizes" export_label={export_csv} />}}</div>
+        </div>
+        <p class="chart-note">{{ "The times flooded packets were heard, by the bytes their paths name each hop by: how much of the mesh has moved past one byte." | tr }}</p>
+        <div id="chart_hash_sizes" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Hops · last 24 hours" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_hops" export_label={export_csv} />}}</div>
+        </div>
+        <p class="chart-note">{{ "The times flooded packets were heard, by how many hops they came after." | tr }}</p>
+        <div id="chart_hops" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Observer regions" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_observer_regions" export_label={export_csv} />}}</div>
+        </div>
+        <p class="chart-note">{{ "The observers heard from in the last 7 days, by what they say of themselves." | tr }}</p>
+        <div id="chart_observer_regions" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Observer models" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_observer_models" export_label={export_csv} />}}</div>
+        </div>
+        <div id="chart_observer_models" class="chart" data-zoom="false"></div>
+    </section>
+
+    <section class="card-section">
+        <div class="chart-head">
+            <h2 class="section-header">{{ "Observer firmware" | tr }}</h2>
+            <div class="chart-tools">{{<chart_tools chart="chart_observer_firmware" export_label={export_csv} />}}</div>
+        </div>
+        <div id="chart_observer_firmware" class="chart" data-zoom="false"></div>
+    </section>
+    </div>
+</div>
+
+{% include "chart-modal.html" %}
+
+<script>
+const HOUR_MS = 3600000;
+const DAY_MS = 86400000;
+const number = value => Number(value || 0).toLocaleString(MeshI18n.language);
+
+async function getJson(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    return res.json();
+}
+
+/* ======================================================
+   RENDERERS, AS MESHVIEW'S
+   ====================================================== */
+// With nothing to show, a chart gives its place to a line saying so.
+function showEmpty(domId, empty) {
+    const el = document.getElementById(domId);
+    let note = el.parentElement.querySelector(`.chart-empty-note[data-for="${domId}"]`);
+    if (!note) {
+        note = document.createElement("p");
+        note.className = "chart-empty-note";
+        note.dataset.for = domId;
+        note.textContent = MeshI18n.t("No data in this period.");
+        el.after(note);
+    }
+    note.hidden = !empty;
+    el.hidden = empty;
+    return empty;
+}
+const axisLabel = { color: "#64748b" };
+
+// Bars over periods: the labels and their counts.
+function renderBars(domId, labels, counts, color, hourly = false) {
+    if (showEmpty(domId, !counts.some(Boolean))) return null;
+    const el = document.getElementById(domId);
+    const chart = echarts.getInstanceByDom(el) || initMeshChart(el);
+    chart.setOption({
+        tooltip: { trigger: "axis" },
+        grid: { left: 10, right: 20, top: 20, bottom: 10, containLabel: true },
+        xAxis: {
+            type: "category", data: labels,
+            axisLine: { lineStyle: { color: "#c3cfdf" } },
+            axisLabel: hourly ? { ...axisLabel, hideOverlap: true } : { ...axisLabel, rotate: 45 },
+        },
+        yAxis: { type: "value", axisLine: { lineStyle: { color: "#c3cfdf" } }, axisLabel },
+        series: [{
+            name: MeshI18n.t("Count"), type: "bar", data: counts,
+            itemStyle: { color, borderRadius: [4, 4, 0, 0] },
+        }],
+    }, true);
+    return chart;
+}
+
+// The largest twenty, and the rest as one slice.
+function topN(data, n = 20) {
+    const sorted = [...data].sort((a, b) => b.value - a.value);
+    const top = sorted.slice(0, n);
+    if (sorted.length > n) top.push({ name: MeshI18n.t("Other"), value: sorted.slice(n).reduce((s, d) => s + d.value, 0) });
+    return top;
+}
+
+function renderPie(domId, data, name) {
+    if (showEmpty(domId, !data.some(d => d.value > 0))) return null;
+    const el = document.getElementById(domId);
+    const chart = echarts.getInstanceByDom(el) || initMeshChart(el);
+    // In a narrow card a smaller ring leaves its labels room at its sides.
+    const narrow = el.clientWidth < 480;
+    chart.setOption({
+        tooltip: { trigger: "item" },
+        series: [{
+            name, type: "pie", radius: narrow ? ["24%", "52%"] : ["30%", "70%"], center: ["50%", "50%"], avoidLabelOverlap: true,
+            itemStyle: { borderRadius: 6, borderColor: "#ffffff", borderWidth: 2 },
+            label: { show: true, formatter: "{b}\n{d}%", color: "#64748b", fontSize: 10, lineHeight: 13 },
+            labelLine: { show: true, length: 10, length2: 6 },
+            data: topN(data),
+        }],
+    }, true);
+    return chart;
+}
+
+function lineSeries(name, color, data) {
+    return {
+        name, type: "line", smooth: true, connectNulls: true, emphasis: { disabled: true },
+        showSymbol: true, symbol: "circle", symbolSize: 7,
+        lineStyle: { width: 2, color, shadowColor: color.replace("1)", "0.35)"), shadowBlur: 8, shadowOffsetY: 3 },
+        itemStyle: { color, borderColor: "#000", borderWidth: 1 },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: color.replace("1)", "0.5)") },
+            { offset: 0.6, color: color.replace("1)", "0.2)") },
+            { offset: 1, color: "rgba(0,0,0,0)" },
+        ]) },
+        data,
+    };
+}
+
+function renderLines(domId, labels, series) {
+    const el = document.getElementById(domId);
+    const chart = echarts.getInstanceByDom(el) || initMeshChart(el);
+    chart.setOption({
+        tooltip: { trigger: "axis" },
+        // On the right of the timeframe select, which overlays the chart.
+        legend: { right: 0, top: 6, data: series.map(s => s.name), textStyle: axisLabel },
+        grid: { left: 10, right: 20, top: 56, bottom: 10, containLabel: true },
+        xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: "#c3cfdf" } }, axisLabel: { ...axisLabel, rotate: 45 } },
+        yAxis: { type: "value", axisLine: { lineStyle: { color: "#c3cfdf" } }, axisLabel },
+        series,
+    }, true);
+    return chart;
+}
+
+/* ======================================================
+   PERIODS
+   ====================================================== */
+// The latest `count` periods, oldest first, each with its label: hours in
+// the visitor's time, days by their UTC date, as the server counts them.
+function periods(count, size) {
+    const latest = Math.floor(Date.now() / size) * size;
+    return Array.from({ length: count }, (_, i) => latest - (count - 1 - i) * size);
+}
+const hourLabel = ms => new Date(ms).toLocaleTimeString(MeshI18n.language, { hour: "2-digit", minute: "2-digit" });
+const dayLabel = ms => new Date(ms).toLocaleDateString(MeshI18n.language, { month: "short", day: "numeric", timeZone: "UTC" });
+
+// Counts by period, summed over keys, filling the periods with none.
+function perPeriod(series, starts, field) {
+    const counts = new Map(starts.map(start => [start, 0]));
+    for (const row of series) {
+        const start = row.period_us / 1000;
+        if (counts.has(start)) counts.set(start, counts.get(start) + row[field]);
+    }
+    return starts.map(start => counts.get(start));
+}
+
+// Counts by key, summed over periods.
+function perKey(series, keyField, field, name = key => key) {
+    const counts = new Map();
+    for (const row of series) counts.set(row[keyField], (counts.get(row[keyField]) || 0) + row[field]);
+    return [...counts].map(([key, value]) => ({ name: name(key), value }));
+}
+
+/* ======================================================
+   LOADING
+   ====================================================== */
+let snapshots = [];
+
+function snapshotRange(selectId) {
+    const value = document.getElementById(selectId).value;
+    if (value === "all" || !snapshots.length) return snapshots;
+    const days = Number(value);
+    const latest = snapshots[snapshots.length - 1].day_us / 1000;
+    return snapshots.filter(s => s.day_us / 1000 > latest - days * DAY_MS);
+}
+
+function renderSnapshots() {
+    for (const id of ["chart_daily_packets", "chart_daily_nodes"]) {
+        const card = document.getElementById(id).closest(".card-section");
+        card.querySelector(".chart-empty-note").hidden = snapshots.length > 0;
+        document.getElementById(id).hidden = !snapshots.length;
+        card.querySelector("select").hidden = !snapshots.length;
+    }
+    if (!snapshots.length) return;
+    const packets = snapshotRange("snapshotPacketsRange");
+    renderLines("chart_daily_packets", packets.map(s => dayLabel(s.day_us / 1000)), [
+        lineSeries(MeshI18n.t("Packets"), meshAccent(), packets.map(s => s.packets)),
+        lineSeries(MeshI18n.t("Times heard"), meshSecond(), packets.map(s => s.sightings)),
+    ]);
+    const nodes = snapshotRange("snapshotNodesRange");
+    renderLines("chart_daily_nodes", nodes.map(s => dayLabel(s.day_us / 1000)), [
+        lineSeries(MeshI18n.t("Nodes"), meshAccent(), nodes.map(s => s.nodes)),
+        lineSeries(MeshI18n.t("Observers"), meshSecond(), nodes.map(s => s.observers)),
+    ]);
+}
+
+function setTotal(id, counts) {
+    document.getElementById(id).textContent = MeshI18n.t("Total: {n}", { n: number(counts.reduce((a, b) => a + b, 0)) });
+}
+
+const loaders = {
+    async summary() {
+        const s = await getJson("/api/v1/stats/summary");
+        document.getElementById("summary_nodes").textContent = number(s.nodes);
+        document.getElementById("summary_active").textContent = MeshI18n.t("{n} active in the last 24 hours", { n: number(s.active_nodes) });
+        document.getElementById("summary_packets").textContent = number(s.packets);
+        document.getElementById("summary_sightings").textContent = number(s.sightings);
+        document.getElementById("summary_observers").textContent = number(s.observers);
+    },
+    async snapshots() {
+        snapshots = (await getJson("/api/v1/snapshots/daily?days=3650")).snapshots || [];
+        renderSnapshots();
+    },
+    async packets() {
+        const byType = (await getJson("/api/v1/stats/packets?hours=24")).series || [];
+        renderPie("chart_packet_types", perKey(byType, "key", "packets"), MeshI18n.t("Packet types"));
+        const hours = periods(24, HOUR_MS);
+        const counts = perPeriod(byType, hours, "packets");
+        renderBars("chart_hourly_packets", hours.map(hourLabel), counts, meshAccent(), true);
+        setTotal("total_hourly_packets", counts);
+        const copies = perKey(byType, "key", "sightings").map(type => {
+            const packets = perKey(byType, "key", "packets").find(p => p.name === type.name)?.value || 0;
+            return { name: type.name, value: packets ? Math.round(type.value / packets * 10) / 10 : 0 };
+        }).filter(type => type.value > 0).sort((a, b) => b.value - a.value);
+        renderBars("chart_copies", copies.map(c => c.name), copies.map(c => c.value), meshSecond());
+        const byRoute = (await getJson("/api/v1/stats/packets?hours=24&by=route")).series || [];
+        renderPie("chart_packets_route", perKey(byRoute, "key", "packets"), MeshI18n.t("Routes"));
+    },
+    async messages() {
+        const hourly = (await getJson("/api/v1/stats/messages?hours=24")).series || [];
+        const hours = periods(24, HOUR_MS);
+        const counts = perPeriod(hourly, hours, "messages");
+        renderBars("chart_hourly_messages", hours.map(hourLabel), counts, meshSecond(), true);
+        setTotal("total_hourly_messages", counts);
+        const channels = perKey(hourly, "channel", "messages");
+        renderPie("chart_messages_channel", channels, MeshI18n.t("Channels"));
+        setTotal("total_messages_channel", channels.map(c => c.value));
+        const daily = (await getJson("/api/v1/stats/messages?hours=336&bucket=day")).series || [];
+        const days = periods(14, DAY_MS);
+        const perDay = perPeriod(daily, days, "messages");
+        renderBars("chart_daily_messages", days.map(dayLabel), perDay, meshSecond());
+        setTotal("total_daily_messages", perDay);
+        const week = (await getJson("/api/v1/stats/messages?hours=168&bucket=day")).series || [];
+        const busiest = perKey(week, "channel", "messages").sort((a, b) => b.value - a.value).slice(0, 10);
+        renderBars("chart_busiest_channels", busiest.map(c => c.name), busiest.map(c => c.value), meshAccent());
+    },
+    async nodes() {
+        const facets = (await getJson("/api/v1/nodes/facets?days_active=3")).facets?.type || [];
+        renderPie("chart_node_types", facets.map(f => ({
+            name: NODE_TYPES[f.value] ? MeshI18n.t(NODE_TYPES[f.value]) : MeshI18n.t("Unknown type"),
+            value: f.count,
+        })), MeshI18n.t("Node types"));
+    },
+    async paths() {
+        const paths = await getJson("/api/v1/stats/paths?hours=24");
+        renderPie("chart_hash_sizes", (paths.hash_sizes || []).map(s => ({
+            name: MeshI18n.t(s.bytes === 1 ? "{n} byte" : "{n} bytes", { n: s.bytes }), value: s.sightings,
+        })), MeshI18n.t("Hash sizes"));
+        const hops = paths.hops || [];
+        renderBars("chart_hops", hops.map(h => String(h.hops)), hops.map(h => h.sightings), meshAccent());
+    },
+    async observers() {
+        const kinds = await getJson("/api/v1/stats/observers?days=7");
+        const named = list => (list || []).map(k => ({ name: k.name || MeshI18n.t("Not said"), value: k.observers }));
+        renderPie("chart_observer_models", named(kinds.models), MeshI18n.t("Models"));
+        renderPie("chart_observer_firmware", named(kinds.firmware), MeshI18n.t("Firmware"));
+        renderPie("chart_observer_regions", named(kinds.regions), MeshI18n.t("Regions"));
+    },
+};
+
+/* ======================================================
+   TOOLS
+   ====================================================== */
+// A chart follows its box, not only the window: a row is as tall as its
+// tallest card, and a note in one stretches the other's chart.
+const resizer = new ResizeObserver(entries => {
+    for (const entry of entries) echarts.getInstanceByDom(entry.target)?.resize();
+});
+document.querySelectorAll(".chart").forEach(el => resizer.observe(el));
+
+document.querySelectorAll(".expand-btn").forEach(btn => {
+    btn.addEventListener("click", () => expandChart(btn.dataset.chart.replace(/^chart_/, "")));
+});
+
+document.querySelectorAll(".export-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+        const chartId = btn.dataset.chart;
+        const chart = echarts.getInstanceByDom(document.getElementById(chartId));
+        if (!chart) return;
+        const option = chart.getOption();
+        if (!option.series?.length) return;
+        const rows = [];
+        if (option.series[0].type === "pie") {
+            rows.push([MeshI18n.t("Name"), MeshI18n.t("Value"), MeshI18n.t("Percentage")]);
+            const total = option.series[0].data.reduce((sum, d) => sum + d.value, 0);
+            option.series[0].data.forEach(d => rows.push([d.name, d.value, `${Math.round(d.value / total * 100)}%`]));
+        } else {
+            const labels = option.xAxis[0].data;
+            rows.push([MeshI18n.t("Period"), ...option.series.map(s => s.name)]);
+            labels.forEach((label, i) => rows.push([label, ...option.series.map(s => s.data[i] ?? "")]));
+        }
+        downloadCsv(rows, `${chartId.replace(/^chart_/, "")}.csv`);
+    });
+});
+
+document.getElementById("snapshotPacketsRange").addEventListener("change", renderSnapshots);
+document.getElementById("snapshotNodesRange").addEventListener("change", renderSnapshots);
+
+// Each part on its own: one that fails leaves the others drawn.
+for (const [name, load] of Object.entries(loaders)) {
+    load().catch(error => console.error(`Stats ${name}:`, error));
+}
+</script>
+{% endblock %}

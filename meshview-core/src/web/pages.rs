@@ -55,7 +55,7 @@ fn templates_of<E: RustEmbed>() -> anyhow::Result<Vec<(String, String)>> {
 
 /// The pages, by template, and whether each is the dashboard: the map with
 /// the node explorer beside it.
-const PAGES: [(&str, bool); 9] = [
+const PAGES: [(&str, bool); 10] = [
     ("index.html", true),
     ("map.html", false),
     ("firehose.html", false),
@@ -65,12 +65,13 @@ const PAGES: [(&str, bool); 9] = [
     ("radio.html", false),
     ("chat.html", false),
     ("nodegraph.html", false),
+    ("stats.html", false),
 ];
 
 /// The addresses of the pages.
 /// Where each page is served; the node and packet pages, which are a 404 when
 /// there is no such node or packet, are [`node_page`] and [`packet_page`].
-const ROUTES: [(&str, &str); 9] = [
+const ROUTES: [(&str, &str); 10] = [
     ("/", "index.html"),
     ("/index", "index.html"),
     ("/index.html", "index.html"),
@@ -80,6 +81,7 @@ const ROUTES: [(&str, &str); 9] = [
     ("/nodelist", "nodelist.html"),
     ("/chat", "chat.html"),
     ("/nodegraph", "nodegraph.html"),
+    ("/stats", "stats.html"),
 ];
 
 /// The bundled libraries live in folders named after their version
