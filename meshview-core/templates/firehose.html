@@ -6,28 +6,27 @@
 <style>
 .firehose-filter { width:190px; }
 @media(max-width:700px) { .firehose-filter { flex:1; width:120px; } }
-.packet-table :is(.c-time,.c-id,.c-heard,.c-hops,.c-snr,.c-size) { white-space:nowrap; }
-.packet-table :is(.c-heard,.c-hops,.c-snr,.c-size) { font-variant-numeric:tabular-nums; }
+.packet-table :is(.c-time,.c-id,.c-heard,.c-hops,.c-snr) { white-space:nowrap; }
+.packet-table :is(.c-heard,.c-hops,.c-snr) { font-variant-numeric:tabular-nums; }
 .packet-table td.is-empty { color:var(--mesh-muted); }
 .packet-table .c-id a { font-family:var(--mesh-mono); font-size:12.5px; }
 .packet-table .c-what { min-width:220px; }
 .what-muted { color:var(--mesh-muted); }
 .what-hash { font-family:var(--mesh-mono); font-size:12.5px; }
 .what-channel { font-weight:600; }
-/* As cards: the type over three quarters of the first line and the time in the last;
-   what it says; its id; and how it was heard, four small figures, each under its
+/* As cards: the type over two thirds of the first line and the time in the last;
+   what it says; its id; and how it was heard, three small figures, each under its
    label. */
-.mesh-firehose-page .packet-table.card-table.is-cards tr.packet-row { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-areas:"type type type time" "what what what what" "id id id id" "heard hops snr size"; }
+.mesh-firehose-page .packet-table.card-table.is-cards tr.packet-row { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:"type type time" "what what what" "id id id" "heard snr hops"; }
 .mesh-firehose-page .card-table.is-cards .c-time { justify-self:end; }
 .mesh-firehose-page .card-table.is-cards .c-type { grid-area:type; }
 .mesh-firehose-page .card-table.is-cards .c-what { grid-area:what; min-width:0; }
 .mesh-firehose-page .card-table.is-cards .c-id { grid-area:id; }
-.mesh-firehose-page .card-table.is-cards :is(.c-heard,.c-hops,.c-snr,.c-size) { margin-top:4px; font-size:12.5px; line-height:1.3; }
-.mesh-firehose-page .card-table.is-cards :is(.c-heard,.c-hops,.c-snr,.c-size)::before { content:attr(data-label); display:block; color:var(--mesh-muted); font-size:11px; }
+.mesh-firehose-page .card-table.is-cards :is(.c-heard,.c-hops,.c-snr) { margin-top:4px; font-size:12.5px; line-height:1.3; }
+.mesh-firehose-page .card-table.is-cards :is(.c-heard,.c-hops,.c-snr)::before { content:attr(data-label); display:block; color:var(--mesh-muted); font-size:11px; }
 .mesh-firehose-page .card-table.is-cards .c-heard { grid-area:heard; }
 .mesh-firehose-page .card-table.is-cards .c-hops { grid-area:hops; }
 .mesh-firehose-page .card-table.is-cards .c-snr { grid-area:snr; }
-.mesh-firehose-page .card-table.is-cards .c-size { grid-area:size; }
 </style>
 {% endblock %}
 
@@ -51,13 +50,12 @@
         <thead>
             <tr>
                 <th>{{ "Time" | tr }}</th>
-                <th>{{ "Type" | tr }}</th>
-                <th>{{ "What it says" | tr }}</th>
                 <th>{{ "Packet" | tr }}</th>
+                <th>{{ "What it says" | tr }}</th>
                 <th class="is-number">{{ "Heard" | tr }}</th>
-                <th class="is-number">{{ "Hops" | tr }}</th>
                 <th class="is-number">SNR</th>
-                <th class="is-number">{{ "Size" | tr }}</th>
+                <th class="is-number">{{ "Hops" | tr }}</th>
+                <th>{{ "Type" | tr }}</th>
             </tr>
         </thead>
         <tbody id="packet_list"></tbody>
@@ -167,8 +165,7 @@ function fillFigures(row, pkt) {
         ? (pkt.observers < pkt.heard ? `${pkt.heard} (${pkt.observers})` : String(pkt.heard))
         : null);
     fill(".c-hops", pkt.hops != null ? String(pkt.hops) : null);
-    fill(".c-snr", pkt.best_snr != null ? `${formatNumber(pkt.best_snr)} dB` : null);
-    fill(".c-size", `${pkt.size} B`);
+    fill(".c-snr", pkt.best_snr != null ? `${formatNumber(pkt.best_snr)}\u00a0dB` : null);
 }
 
 /* ======================================================
@@ -214,19 +211,18 @@ function rowHtml(pkt) {
     return `
 <tr class="packet-row" data-id="${escapeHtml(pkt.id)}">
     <td class="c-time">${formatTime(pkt.first_seen_us)}</td>
-    <td class="c-type">${typeTag(pkt.type)}</td>
-    <td class="c-what">${what(pkt)}</td>
     <td class="c-id">
         <button type="button" class="toggle-btn packet-toggle" aria-expanded="false" aria-label="${MeshI18n.h("Toggle details for packet {id}", {id: pkt.id})}"><span class="ti ti-chevron-right" aria-hidden="true"></span></button>
         <a href="/packet/${encodeURIComponent(pkt.id)}">${escapeHtml(pkt.id)}</a>
     </td>
+    <td class="c-what">${what(pkt)}</td>
     <td class="c-heard" data-label="${MeshI18n.h("Heard")}"></td>
-    <td class="c-hops" data-label="${MeshI18n.h("Hops")}"></td>
     <td class="c-snr" data-label="SNR"></td>
-    <td class="c-size" data-label="${MeshI18n.h("Size")}"></td>
+    <td class="c-hops" data-label="${MeshI18n.h("Hops")}"></td>
+    <td class="c-type">${typeTag(pkt.type)}</td>
 </tr>
 <tr class="payload-row">
-    <td colspan="8" class="payload-cell">${escapeHtml(pkt.route)} · ${escapeHtml(payload)}</td>
+    <td colspan="7" class="payload-cell">${escapeHtml(pkt.route)} · ${escapeHtml(pkt.size)} B · ${escapeHtml(payload)}</td>
 </tr>`;
 }
 
