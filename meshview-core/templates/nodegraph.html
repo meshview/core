@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+
+{% block head %}
+<script src="/static/vendor/echarts-6.1.0/dist/echarts.min.js"></script>
+{% endblock %}
+
+{% block body_class %}mesh-graph-page{% endblock %}
+
+{% block css %}
+<style>
+/* The graph fills the page between the header and the footer, as the map does,
+   with floating cards over it: the period and the search top left, the fit
+   button top right, the selected node beside it and the legend bottom left. */
+body.mesh-graph-page { height:100dvh; overflow:hidden; }
+.mesh-graph-page .mesh-content { position:relative; flex:1 1 auto; min-height:0; max-width:none; padding:0; }
+.graph-stage { position:absolute; inset:0; overflow:hidden; background:var(--mesh-surface-2); }
+#mynetwork { position:absolute; inset:0; }
+.graph-float { position:absolute; z-index:5; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); color:var(--mesh-text); }
+
+/* Period and search. */
+.graph-find { top:16px; left:16px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:min(460px, calc(100% - 96px)); padding:8px; }
+.graph-find .mesh-select { flex:0 1 170px; min-width:0; }
+.graph-find .mesh-input { flex:1 1 160px; min-width:0; }
+.graph-find .mesh-button { flex-shrink:0; }
+#graph-search-status { flex-basis:100%; margin:0 2px; font-size:12px; color:#b42318; }
+#graph-search-status:empty { display:none; }
+[data-theme="dark"] #graph-search-status { color:#ffb4a6; }
+
+/* Fit, as the map's tools. */
+.graph-tools { top:16px; right:16px; display:flex; flex-direction:column; overflow:hidden; }
+.graph-tools button { display:flex; align-items:center; justify-content:center; width:40px; height:40px; padding:0; border:0; background:var(--mesh-surface); color:var(--mesh-primary); }
+.graph-tools button:hover { background:var(--mesh-surface-2); }
+.graph-tools svg { width:18px; height:18px; }
+
+/* The selected node, as the map's card. */
+#node-info { top:16px; right:68px; width:290px; max-width:calc(100% - 84px); max-height:calc(100% - 32px); overflow:auto; padding:14px; }
+#node-info[hidden] { display:none; }
+.graph-empty { top:50%; left:50%; transform:translate(-50%,-50%); margin:0; padding:14px 18px; color:var(--mesh-muted); font-size:13.5px; }
+.graph-empty[hidden] { display:none; }
+.graph-node-actions a + a { margin-left:14px; }
+#node-info .mesh-dialog-close { position:absolute; top:8px; right:8px; }
+.graph-node-short { display:inline-block; margin-right:36px; font-size:14px; font-weight:650; }
+#node-long-name { margin:8px 0 10px; font-size:15px; overflow-wrap:anywhere; }
+#node-info dl { display:grid; grid-template-columns:72px minmax(0,1fr); gap:5px; margin:0; font-size:12.5px; }
+#node-info dt { color:var(--mesh-muted); font-weight:500; }
+#node-info dd { margin:0; overflow-wrap:anywhere; }
+.graph-node-actions { margin-top:14px; font-size:13px; font-weight:600; }
+
+/* Legend: the links, a line between, and the roles; folded to its chevron. */
+#legend { left:16px; bottom:16px; display:flex; align-items:center; gap:14px; max-width:calc(100% - 32px); padding:8px 14px 8px 8px; font-size:12px; line-height:1.4; color:var(--mesh-nav-text); }
+.graph-legend-toggle { display:flex; align-items:center; justify-content:center; flex-shrink:0; align-self:stretch; width:22px; margin:-8px -6px -8px -8px; padding:0; border:0; border-radius:var(--mesh-radius) 0 0 var(--mesh-radius); background:transparent; color:var(--mesh-muted); }
+.graph-legend-toggle:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
+.graph-legend-toggle svg { width:16px; height:16px; transition:transform .2s ease; }
+.graph-legend-title { display:none; }
+.graph-legend-links { display:flex; flex-direction:column; gap:5px; flex-shrink:0; }
+.graph-legend-divider { align-self:stretch; flex-shrink:0; width:1px; margin:-8px 0; background:var(--mesh-border); }
+.graph-legend-roles { display:grid; grid-template-columns:repeat(3,auto); gap:5px 16px; min-width:0; }
+.graph-legend-item { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+.graph-legend-line { display:inline-block; width:16px; height:3px; border-radius:2px; }
+.graph-legend-line.is-one-way { height:0; border-top:3px dashed #8a94a6; border-radius:0; }
+.graph-legend-dot { display:inline-block; flex-shrink:0; width:10px; height:10px; border-radius:50%; }
+#legend.is-folded { gap:0; padding:8px; }
+#legend.is-folded .graph-legend-divider { display:none; }
+#legend.is-folded :is(.graph-legend-links,.graph-legend-roles) { flex:0 0 0; width:0; overflow:hidden; visibility:hidden; }
+#legend.is-folded .graph-legend-toggle { width:32px; margin:-8px; border-radius:var(--mesh-radius); }
+#legend.is-folded .graph-legend-toggle svg { transform:rotate(180deg); }
+
+/* Phones: the graph under the header, the footer below it; the legend down
+   the top left, folding upwards, and the search across the bottom, with the
+   selected node above it. */
+@media(max-width:700px) {
+    body.mesh-graph-page { height:auto; overflow:visible; }
+    .mesh-graph-page .mesh-content { flex:none; height:calc(100dvh - 52px); min-height:420px; }
+    .graph-find { top:auto; left:10px; right:10px; bottom:10px; width:auto; flex-wrap:nowrap; padding:6px; gap:6px; }
+    .graph-find .mesh-select { flex:0 1 38%; }
+    .graph-find:has(#graph-search-status:not(:empty)) { flex-wrap:wrap; }
+    .graph-tools { top:10px; right:10px; }
+    #node-info { top:auto; right:10px; bottom:68px; left:10px; width:auto; max-width:none; max-height:50%; }
+    .graph-stage:has(#graph-search-status:not(:empty)) #node-info { bottom:92px; }
+    /* The legend as the map's unmapped packets: its title and a chevron. */
+    #legend { top:10px; bottom:auto; left:10px; flex-direction:column; align-items:stretch; gap:6px; max-width:calc(100% - 70px); padding:10px 12px; }
+    .graph-legend-toggle, #legend.is-folded .graph-legend-toggle { justify-content:flex-start; gap:6px; width:auto; height:auto; margin:0; border-radius:0; background:none; color:var(--mesh-text); }
+    .graph-legend-toggle:hover { background:none; }
+    .graph-legend-title { display:inline; font-size:12.5px; font-weight:650; }
+    .graph-legend-toggle svg { width:12px; height:12px; margin-left:auto; opacity:.6; transform:rotate(-90deg); }
+    .graph-legend-divider { width:auto; height:1px; margin:0 -12px; }
+    .graph-legend-roles { grid-template-columns:auto; }
+    #legend.is-folded { padding:10px 12px; }
+    #legend.is-folded :is(.graph-legend-links,.graph-legend-roles) { display:none; }
+    #legend.is-folded .graph-legend-toggle svg { transform:rotate(180deg); }
+}
+</style>
+{% endblock %}
+
+{% block body %}
+<h1 class="visually-hidden">{{ "Mesh Graphs" | tr }}</h1>
+<section class="graph-stage" aria-label="{{ "Mesh Graphs" | tr }}">
+    <div id="mynetwork"></div>
+
+    <form class="graph-float graph-find" role="search" onsubmit="event.preventDefault(); searchNode();">
+        <select id="period-select" class="mesh-select" aria-label="{{ "Period" | tr }}">
+            <option value="24" data-long="{{ "Last 24 hours" | tr }}" data-short="{{ "24 hours" | tr }}">{{ "Last 24 hours" | tr }}</option>
+            <option value="72" data-long="{{ "Last 3 days" | tr }}" data-short="{{ "3 days" | tr }}">{{ "Last 3 days" | tr }}</option>
+            <option value="168" data-long="{{ "Last 7 days" | tr }}" data-short="{{ "7 days" | tr }}">{{ "Last 7 days" | tr }}</option>
+        </select>
+        <input type="search" id="node-search" class="mesh-input" aria-label="{{ "Search node…" | tr }}" placeholder="{{ "Search node…" | tr }}">
+        <button type="submit" class="mesh-button is-icon-mobile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></svg><span class="mesh-button-label">{{ "Search" | tr }}</span></button>
+        <p id="graph-search-status" role="status"></p>
+    </form>
+
+    <div class="graph-float graph-tools">
+        <button type="button" id="graph-fit" title="{{ "Center" | tr }}" aria-label="{{ "Center" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M4 8v-2a2 2 0 0 1 2 -2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2 -2v-2"/></svg></button>
+    </div>
+
+    <aside id="node-info" class="graph-float" aria-live="polite" hidden>
+        <button type="button" id="node-info-close" class="mesh-dialog-close" aria-label="{{ "Close" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <span id="node-short-name" class="graph-node-short"></span>
+        <h2 id="node-long-name"></h2>
+        <dl>
+            <dt>{{ "Observer" | tr }}</dt><dd id="node-observer"></dd>
+            <dt>{{ "Links" | tr }}</dt><dd id="node-links"></dd>
+        </dl>
+        <div class="graph-node-actions"><a id="node-info-link" href="/nodelist">{{ "Node details" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a> <a id="node-radio-link" href="/nodelist">{{ "Radio" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div>
+    </aside>
+
+    <p id="graph-empty" class="graph-float graph-empty" hidden>{{ "No links between known nodes in this period." | tr }}</p>
+
+    <div id="legend" class="graph-float" role="group" aria-label="{{ "Legend" | tr }}">
+        <button type="button" id="graph-legend-toggle" class="graph-legend-toggle" aria-controls="legend" aria-expanded="true" title="{{ "Legend" | tr }}" aria-label="{{ "Legend" | tr }}"><span class="graph-legend-title" aria-hidden="true">{{ "Legend" | tr }}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button>
+        <div class="graph-legend-links">
+            <span class="graph-legend-item"><i class="graph-legend-line" style="background:#8a94a6"></i><span>{{ "Link both ways" | tr }}</span></span>
+            <span class="graph-legend-item"><i class="graph-legend-line is-one-way"></i><span>{{ "Link one way" | tr }}</span></span>
+        </div>
+        <span class="graph-legend-divider" aria-hidden="true"></span>
+        <div class="graph-legend-roles">
+            <span class="graph-legend-item"><i class="graph-legend-dot" style="background:#2563eb"></i>{{ "Repeater" | tr }}</span>
+            <span class="graph-legend-item"><i class="graph-legend-dot" style="background:#16a34a"></i>{{ "Companion" | tr }}</span>
+            <span class="graph-legend-item"><i class="graph-legend-dot" style="background:#9333ea"></i>{{ "Room server" | tr }}</span>
+            <span class="graph-legend-item"><i class="graph-legend-dot" style="background:#d97706"></i>{{ "Sensor" | tr }}</span>
+            <span class="graph-legend-item"><i class="graph-legend-dot" style="background:#64748b"></i>{{ "Unknown type" | tr }}</span>
+        </div>
+    </div>
+</section>
+
+<script src="/static/packet-what.js"></script>
+<script>
+const chart = initMeshChart(document.getElementById("mynetwork"));
+
+/* ======================================================
+   TYPES, AS ON THE MAP
+   ====================================================== */
+const NODE_TYPE_COLORS = { repeater: "#2563eb", chat: "#16a34a", room: "#9333ea", sensor: "#d97706", "": "#64748b" };
+const typeColor = type => NODE_TYPE_COLORS[type ?? ""] || NODE_TYPE_COLORS[""];
+const typeName = type => type ? MeshI18n.t(NODE_TYPES[type] || type) : MeshI18n.t("Unknown type");
+// Those that relay, the mesh's frame, bigger and named; the rest smaller.
+const SIZES = { repeater: 26, room: 20, "": 16, chat: 13, sensor: 11 };
+const SELECTION = "#ff8c00";
+
+/* ======================================================
+   STATE
+   ====================================================== */
+let nodes = [];
+let edges = [];
+let lastSelectedNode = null;
+
+/* ======================================================
+   LOAD: THE LINKS, THEN THE NODES THEY JOIN
+   ====================================================== */
+// The links of the period, every two nodes seen within radio reach, from the
+// mesh's links the server keeps; then only the nodes they join, by key, a
+// page at a time.
+const PERIOD_KEY = "coreGraphHours";
+const period = document.getElementById("period-select");
+try {
+    const saved = localStorage.getItem(PERIOD_KEY);
+    if ([...period.options].some(option => option.value === saved)) period.value = saved;
+} catch (_) { /* storage unavailable */ }
+
+async function fetchNodes(keys) {
+    const found = [];
+    for (let i = 0; i < keys.length; i += 500) {
+        const url = new URL("/api/v1/nodes", location.origin);
+        url.searchParams.set("keys", keys.slice(i, i + 500).join(","));
+        url.searchParams.set("limit", "500");
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        found.push(...((await res.json()).nodes || []));
+    }
+    return found;
+}
+
+let loading = 0;
+async function loadData() {
+    const request = ++loading;
+    const res = await fetch(`/api/v1/links?hours=${period.value}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const links = (await res.json()).links || [];
+    const keys = [...new Set(links.flatMap(link => [link.a, link.b]))];
+    const found = await fetchNodes(keys);
+    if (request !== loading) return;
+    const degree = new Map();
+    links.forEach(link => {
+        degree.set(link.a, (degree.get(link.a) || 0) + 1);
+        degree.set(link.b, (degree.get(link.b) || 0) + 1);
+    });
+    nodes = found.map(n => {
+        const relays = n.type === "repeater" || n.type === "room";
+        return {
+            name: n.public_key,
+            nodeName: n.name || n.public_key.slice(0, 8),
+            type: n.type || "",
+            isObserver: n.is_observer === true,
+            links: degree.get(n.public_key) || 0,
+            symbolSize: SIZES[n.type || ""] ?? 16,
+            itemStyle: { color: typeColor(n.type), opacity: 1 },
+            label: {
+                show: relays || n.is_observer === true,
+                position: "right",
+                color: "#333",
+                fontSize: 12,
+                formatter: p => p.data.nodeName,
+            },
+        };
+    });
+    const known = new Set(nodes.map(n => n.name));
+    edges = links
+        .filter(link => known.has(link.a) && known.has(link.b))
+        .map(link => {
+            const oneWay = !link.ab || !link.ba;
+            return {
+                source: link.a,
+                target: link.b,
+                ab: link.ab,
+                ba: link.ba,
+                snr: link.snr,
+                lineStyle: {
+                    width: 1 + Math.min(3, Math.log10(link.ab + link.ba + 1)),
+                    color: "#8a94a6",
+                    type: oneWay ? "dashed" : "solid",
+                    opacity: 1,
+                },
+            };
+        });
+    lastSelectedNode = null;
+    document.getElementById("node-info").hidden = true;
+    document.getElementById("graph-search-status").textContent = "";
+    document.getElementById("graph-empty").hidden = edges.length > 0;
+    updateChart();
+}
+
+// On a phone the periods are said short, for the search to keep its room.
+{
+    const narrow = matchMedia("(max-width: 700px)");
+    const label = () => [...period.options].forEach(option => {
+        option.textContent = narrow.matches ? option.dataset.short : option.dataset.long;
+    });
+    narrow.addEventListener("change", label);
+    label();
+}
+
+period.addEventListener("change", () => {
+    try { localStorage.setItem(PERIOD_KEY, period.value); } catch (_) { /* storage unavailable */ }
+    loadData().catch(error => console.error("Graph:", error));
+});
+
+/* ======================================================
+   THE GRAPH
+   ====================================================== */
+function updateChart() {
+    const updatedNodes = nodes.map(n => {
+        let opacity = 1;
+        let borderColor = "transparent";
+        if (lastSelectedNode) {
+            const connected = edges.some(e =>
+                (e.source === n.name && e.target === lastSelectedNode) ||
+                (e.target === n.name && e.source === lastSelectedNode));
+            if (n.name === lastSelectedNode) borderColor = SELECTION;
+            else if (!connected) opacity = 0.3;
+        }
+        return { ...n, itemStyle: { ...n.itemStyle, opacity, borderColor, borderWidth: 6 } };
+    });
+    const updatedEdges = edges.map(e => {
+        const connected = lastSelectedNode && (e.source === lastSelectedNode || e.target === lastSelectedNode);
+        // With a node picked, its links stand out; with none, all show.
+        return { ...e, lineStyle: { ...e.lineStyle, opacity: lastSelectedNode ? (connected ? 1 : 0.1) : 0.7 } };
+    });
+    chart.setOption({
+        animation: false,
+        tooltip: { show: HOVER.matches, formatter: graphTip },
+        series: [{
+            type: "graph",
+            layout: "force",
+            roam: true,
+            data: updatedNodes,
+            links: updatedEdges,
+            force: { repulsion: 200, edgeLength: [80, 120] },
+        }],
+    });
+}
+
+// Hover tooltips only with a pointer that hovers: a tap picks the node.
+const HOVER = window.matchMedia("(hover: hover)");
+function nodeName(id) {
+    return nodes.find(n => n.name === id)?.nodeName || id.slice(0, 8);
+}
+function graphTip(p) {
+    if (p.dataType === "edge") {
+        const e = p.data;
+        const rows = [
+            [`${nodeName(e.source)} → ${nodeName(e.target)}`, MeshI18n.t("{n} packets", {n: e.ab})],
+            [`${nodeName(e.target)} → ${nodeName(e.source)}`, MeshI18n.t("{n} packets", {n: e.ba})],
+        ];
+        if (e.snr != null) rows.push(["SNR", `${e.snr} dB`]);
+        return meshTip({title: `${nodeName(e.source)} ↔ ${nodeName(e.target)}`, rows});
+    }
+    const n = p.data;
+    return meshTip({title: n.nodeName, rows: [[MeshI18n.t("Type"), typeName(n.type), p.marker]]});
+}
+
+/* ======================================================
+   SELECTION
+   ====================================================== */
+chart.on("click", params => {
+    if (params.dataType === "node") updateSelectedNode(params.data.name);
+    else clearSelectedNode();
+});
+
+function updateSelectedNode(id) {
+    lastSelectedNode = id;
+    updateChart();
+    const n = nodes.find(n => n.name === id);
+    if (!n) return;
+    document.getElementById("node-long-name").innerText = typeName(n.type);
+    document.getElementById("node-short-name").innerText = n.nodeName;
+    document.getElementById("node-observer").innerText = n.isObserver ? MeshI18n.t("Yes") : MeshI18n.t("No");
+    document.getElementById("node-links").innerText = String(n.links);
+    document.getElementById("node-info-link").href = `/node/${encodeURIComponent(n.name)}`;
+    document.getElementById("node-radio-link").href = `/radio/${encodeURIComponent(n.name)}`;
+    document.getElementById("node-info").hidden = false;
+}
+
+function clearSelectedNode() {
+    lastSelectedNode = null;
+    updateChart();
+    document.getElementById("node-info").hidden = true;
+}
+document.getElementById("node-info-close").addEventListener("click", clearSelectedNode);
+
+// Back to the initial framing after panning or zooming.
+document.getElementById("graph-fit").addEventListener("click", () => {
+    chart.setOption({series: [{zoom: 1, center: null}]});
+    chart.dispatchAction({type: "restore"});
+    updateChart();
+});
+
+/* ======================================================
+   SEARCH
+   ====================================================== */
+function searchNode() {
+    const q = document.getElementById("node-search").value.toLowerCase().trim();
+    if (!q) return;
+    const found = nodes.find(n => n.nodeName.toLowerCase().includes(q) || n.name.startsWith(q));
+    const status = document.getElementById("graph-search-status");
+    status.textContent = found ? "" : MeshI18n.t("No node with links matches.");
+    if (found) updateSelectedNode(found.name);
+}
+document.getElementById("node-search").addEventListener("input", () => {
+    document.getElementById("graph-search-status").textContent = "";
+});
+
+loadData().catch(error => console.error("Graph:", error));
+window.addEventListener("resize", () => chart.resize());
+new ResizeObserver(() => chart.resize()).observe(document.getElementById("mynetwork"));
+// The legend folds to its chevron, as the map's filters: as it was left in
+// this browser, open to begin with.
+(() => {
+    const KEY = "meshview-graph-legend-folded";
+    const legend = document.getElementById("legend");
+    const toggle = document.getElementById("graph-legend-toggle");
+    let saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (_) { /* storage unavailable */ }
+    const fold = folded => {
+        legend.classList.toggle("is-folded", folded);
+        toggle.setAttribute("aria-expanded", String(!folded));
+    };
+    fold(saved === "1");
+    toggle.addEventListener("click", () => {
+        const folded = !legend.classList.contains("is-folded");
+        fold(folded);
+        try { localStorage.setItem(KEY, folded ? "1" : "0"); } catch (_) { /* storage unavailable */ }
+    });
+})();
+</script>
+
+{% endblock %}
