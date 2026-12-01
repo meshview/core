@@ -1,0 +1,151 @@
+# Meshview Core configuration.
+#
+# Every key is optional and shown here with an example or its default. A key or
+# section Meshview Core does not know is an error, so a typo does not go
+# unnoticed.
+#
+# Any value can also come from the environment as
+# MESHVIEW_CORE_<SECTION>__<KEY>, which wins over this file, for example
+# MESHVIEW_CORE_DATABASE__CONNECTION_STRING or MESHVIEW_CORE_MQTT__PASSWORD.
+# Lists are written as here: MESHVIEW_CORE_MQTT__TOPICS='["meshcore/#"]'. The
+# channels, a list of tables, can only be set here.
+
+# -------------------------
+# Server Configuration
+# -------------------------
+[server]
+# The address to bind the server to. Use * to listen on all interfaces.
+bind = "*"
+# Port to run the web server on.
+port = 8082
+
+# -------------------------
+# Site Appearance & Behavior
+# -------------------------
+[site]
+# The address the site is reached at, for link previews; does not configure
+# binding or TLS.
+domain = ""
+# Site title to show in the browser title bar and headers.
+title = "My Mesh"
+# Short tagline for this installation, shown in the page footer and used as the
+# page description by search engines and link previews. Empty for none.
+message = "Real time data from our mesh."
+# Optional announcement shown in a banner at the top of every page. Visitors
+# can dismiss it; it shows again when the text changes. Empty for none.
+announcement = ""
+
+# Show or hide navigation links; page and API routes remain available.
+map = true
+everything = true
+nodes = true
+chat = true
+graphs = true
+stats = true
+api = true
+
+# Map boundaries (used for the map view): the whole world unless set.
+map_top_left_lat = 75.0
+map_top_left_lon = -180.0
+map_bottom_right_lat = -60.0
+map_bottom_right_lon = 180.0
+
+# Base map tiles. Without map_tile_url the maps use OpenStreetMap.
+map_tile_url = ""
+map_tile_attribution = ""
+map_tile_max_zoom = 19
+map_tile_name = ""
+
+# Map and Firehose polling intervals in seconds. Zero or negative values disable
+# automatic polling; initial data still loads.
+map_interval = 3
+firehose_interval = 3
+
+# The map's kiosk mode (/map?kiosk) for a kiosk proper: without its full screen
+# button, so that nothing on the screen leaves it.
+map_kiosk_lock = false
+
+# -------------------------
+# MQTT Broker Configuration
+# -------------------------
+[mqtt]
+# The broker the observers publish to.
+server = "mqtt.example.org"
+# "tcp", or "websocket" for a broker reached through a web server.
+transport = "tcp"
+# "auto" tries MQTT 5 and then 3.1.1, and keeps whichever the broker takes;
+# "5" or "3.1.1" speak only that one.
+protocol = "auto"
+# Over TCP, 1883, or 8883 with tls; over a WebSocket, 80, or 443 with tls.
+# port = 1883
+# The WebSocket's path on the server.
+path = "/"
+# Topics to subscribe to. Observers publish to <prefix>/<region>/<their key>/...
+topics = ["meshcore/#"]
+# When the broker asks for them.
+username = ""
+password = ""
+# TLS to the broker. The certificate is checked against the public roots built
+# into Meshview Core, or only against those in tls_ca_file when it is set. A
+# client certificate and its key, both PEM, are sent when given.
+tls = false
+tls_ca_file = ""
+tls_client_cert = ""
+tls_client_key = ""
+
+# -------------------------
+# Ingestion
+# -------------------------
+[ingest]
+# Minutes between the statistics kept for each observer; 0 keeps every one. A
+# restart is kept whatever this says.
+observer_stats_minutes = 5
+# Find hashtag channels by trying names: a built-in list, the file below, and
+# the hashtags people mention in the channels read.
+discover_hashtags = true
+# A file of more hashtag names to try, one per line.
+hashtag_wordlist = ""
+
+# -------------------------
+# Channels
+# -------------------------
+# Public is always read. A hashtag channel needs only its name; any other needs
+# its key, as the apps share it: 16 or 32 bytes, in base64 or hex. What these
+# channels say is shown on the site.
+# [[channel]]
+# name = "#test"
+#
+# [[channel]]
+# name = "Our community"
+# key = "izOH6cXN6mrJ5e26oRXNcg=="
+
+# -------------------------
+# Database Configuration
+# -------------------------
+[database]
+# SQLite: three slashes and a relative path, or four for an absolute one.
+# PostgreSQL: postgresql://user:password@host:port/database
+#   sqlite:///meshview-core.db
+#   sqlite:////var/lib/meshview-core/meshview-core.db
+connection_string = "sqlite:///meshview-core.db"
+
+# -------------------------
+# Database Cleanup Configuration
+# -------------------------
+[cleanup]
+# Daily cleanup.
+enabled = false
+# Number of days to keep records in the database.
+days_to_keep = 14
+# Daily cleanup time, local time (the TZ environment variable, UTC without it).
+hour = 2
+minute = 0
+# Run SQLite VACUUM after cleanup.
+vacuum = false
+
+# -------------------------
+# Logging Configuration
+# -------------------------
+[logging]
+# HTTP access logs from the web server.
+access_log = false

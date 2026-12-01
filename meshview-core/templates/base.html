@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="{{ ui_language }}" data-theme="light" data-accent="blue" data-map-theme="light" data-style="soft">
+<head>
+    <title>{% if site_title %}{{ site_title }}{% else %}Meshview Core{% endif %}</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% if site_description %}<meta name="description" content="{{ site_description }}">{% endif %}
+
+    <!-- Link previews, for the apps that show a card when a link is shared. -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ preview_site }}">
+    <meta property="og:title" content="{{ preview_title }}">
+    {% if preview_description %}<meta property="og:description" content="{{ preview_description }}">{% endif %}
+    <meta property="og:image" content="{{ preview_image }}">
+    <meta property="og:image:type" content="image/png">
+    {% if preview_small %}
+    <meta property="og:image:width" content="600">
+    <meta property="og:image:height" content="600">
+    {% else %}
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    {% endif %}
+    <meta property="og:image:alt" content="Meshview Core">
+    <!-- A small picture beside the words where they are what matters, a node's. -->
+    <meta name="twitter:card" content="{% if preview_small %}summary{% else %}summary_large_image{% endif %}">
+
+    <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/static/favicon.ico">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/static/meshview-icon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+
+    <script src="/static/theme.js"></script>
+    <script>
+        window.meshTranslations = {{ ui_translations|tojson }};
+        window.meshLanguage = {{ ui_language|tojson }};
+        // Only the nodes a page needs, by node_id, instead of the whole node list (megabytes
+        // on a big mesh). Ids go in batches of 500, the API's limit for one URL.
+        window.meshFetchNodes = async (ids, fields) => {
+            const unique = [...new Set(ids.map(Number))]
+                .filter(id => Number.isSafeInteger(id) && id > 1 && id !== 4294967295);
+            const batches = [];
+            for (let i = 0; i < unique.length; i += 500) batches.push(unique.slice(i, i + 500));
+            const lists = await Promise.all(batches.map(async batch => {
+                const url = new URL("/api/v1/nodes", location.origin);
+                url.searchParams.set("ids", batch.join(","));
+                if (fields) url.searchParams.set("fields", fields);
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`/api/v1/nodes returned ${res.status}`);
+                return (await res.json()).nodes || [];
+            }));
+            return lists.flat();
+        };
+        // Base map tiles from the [site] map_tile_* options (OpenStreetMap by default).
+        window.meshMapTiles = {{ map_tiles|tojson }};
+        // The base layer itself, PNG tiles or vector, is meshTileLayer(), in map-vector.js.
+        // Topographic tiles, offered only with the default tiles: a custom tile
+        // server usually means a network without Internet access.
+        window.meshTopoLayer = () => meshMapTiles.custom ? null : L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+            maxZoom: 17,
+            attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'
+        });
+    </script>
+    <script src="/static/i18n.js"></script>
+    <link rel="stylesheet" href="/static/vendor/inter-5.3.0/wght.css">
+    <link rel="stylesheet" href="/static/vendor/jetbrains-mono-5.3.0/wght.css">
+    {#- Leaflet, on the pages with a map: they include leaflet.html here. #}
+    {% block leaflet %}{% endblock %}
+    <link rel="stylesheet" href="/static/meshview.css">
+    <link rel="stylesheet" href="/static/icons.css">
+    <script src="/static/html-escape.js"></script>
+    <script src="/static/csv.js"></script>
+    {% block head %}{% endblock %}
+    {% block css %}{% endblock %}
+</head>
+
+<body class="{% block body_class %}{% endblock %}">
+<header class="mesh-header">
+    <div class="mesh-header-inner">
+        <a class="mesh-brand" href="/">
+            {% include "logo.html" %}
+            <span class="mesh-brand-text">
+                <span class="mesh-brand-title">{% if site_title %}{{ site_title }}{% else %}Meshview Core{% endif %}</span>
+                {% if site_title %}<span class="mesh-brand-product">Meshview Core</span>{% endif %}
+            </span>
+        </a>
+        <nav id="site-menu" aria-label="{{ "Main navigation" | tr }}">
+            <div class="mesh-nav-items">
+                <span class="mesh-nav-section">{{ "Explore" | tr }}</span>
+                {% if site.map %}<a href="/map" data-group="map"{% if page == "map.html" %} class="active" aria-current="page"{% endif %}><svg class="mesh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13M9 4v13M15 7v13"/></svg>{{ "Map" | tr }}</a>{% endif %}
+                {% if site.everything %}<a href="/firehose" data-group="everything"{% if page == "firehose.html" %} class="active" aria-current="page"{% endif %}><svg class="mesh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8l4 -16l3 8h4"/></svg>{{ "Traffic" | tr }}</a>{% endif %}
+                {% if site.nodes %}<a href="/nodelist" data-group="nodes"{% if page == "nodelist.html" %} class="active" aria-current="page"{% endif %}><svg class="mesh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v8M16 4.5v7M12 5v16M8 5.5v5M4 6v4M20 8h-16"/></svg>{{ "Nodes" | tr }}</a>{% endif %}
+                {% if site.chat %}<a href="/chat" data-group="chat"{% if page == "chat.html" %} class="active" aria-current="page"{% endif %}><svg class="mesh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9h8M8 13h6M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z"/></svg>{{ "Chat" | tr }}</a>{% endif %}
+                {% if site.graphs %}<a href="/nodegraph" data-group="graphs"{% if page == "nodegraph.html" %} class="active" aria-current="page"{% endif %}><svg class="mesh-nav-icon" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="20" r="3"/><circle cx="14" cy="7" r="3"/><circle cx="23" cy="17" r="3"/><path d="M8.1 16.6L11.9 10.4M17 8l4 6M9 21l11 -3"/></svg>{{ "Mesh Graphs" | tr }}</a>{% endif %}
+                <span class="mesh-nav-section">{{ "Analysis" | tr }}</span>
+                {% if site.stats %}<a href="/stats" data-group="stats"{% if page == "stats.html" %} class="active" aria-current="page"{% endif %}><svg class="mesh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1zM15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1zM9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1zM4 20h14"/></svg>{{ "Stats" | tr }}</a>{% endif %}
+                {% if site.api %}<span class="mesh-nav-section">{{ "Links" | tr }}</span>{% endif %}
+                {% if site.api %}<a href="/api/docs" target="_blank" rel="noopener" data-group="links"><svg class="mesh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8l-4 4l4 4M17 8l4 4l-4 4M14 4l-4 16"/></svg>API<span class="mesh-nav-external" aria-hidden="true">↗</span></a>{% endif %}
+            </div>
+            <div class="mesh-more" hidden>
+                <button type="button" class="mesh-more-button" aria-expanded="false" aria-controls="mesh-more-menu">{{ "More" | tr }}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                <div class="mesh-more-menu" id="mesh-more-menu" hidden></div>
+            </div>
+        </nav>
+        <div class="mesh-header-actions">
+            <button type="button" class="mesh-icon-button" id="prefs-open" aria-haspopup="dialog" aria-controls="mesh-prefs" aria-label="{{ "Preferences" | tr }}" title="{{ "Preferences" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg></button>
+            <button type="button" class="mesh-icon-button mesh-menu-toggle" aria-label="{{ "Toggle navigation" | tr }}" aria-expanded="false" aria-controls="site-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="when-closed" d="M4 6h16M4 12h16M4 18h16"/><path class="when-open" d="M18 6L6 18M6 6l12 12" hidden/></svg></button>
+        </div>
+    </div>
+</header>
+<div id="site-announcement" class="mesh-announcement" role="region" aria-label="{{ "Announcement" | tr }}" hidden>
+    <div class="mesh-announcement-inner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a3 3 0 0 1 0 6M10 8v11a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-5M12 8h0l4.524 -3.77a.9 .9 0 0 1 1.476 .692v12.156a.9 .9 0 0 1 -1.476 .692l-4.524 -3.77h-8a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h8"/></svg>
+        <p id="site-announcement-text">{{ site.announcement }}</p>
+        <button id="site-announcement-close" class="mesh-icon-button" type="button" aria-label="{{ "Dismiss announcement" | tr }}" title="{{ "Dismiss announcement" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+</div>
+<main class="mesh-content">
+{% block body %}{% endblock %}
+</main>
+<footer class="mesh-footer">
+    <div class="mesh-footer-inner">
+        <span id="site-tagline" class="mesh-footer-tagline">{{ site_description }}</span>
+        <span id="footer-attribution" class="mesh-footer-attribution"></span>
+        {% include "footer-project.html" %}
+    </div>
+</footer>
+
+<dialog id="mesh-prefs" class="mesh-dialog mesh-prefs" aria-labelledby="mesh-prefs-title">
+    <div class="mesh-dialog-header">
+        <h2 id="mesh-prefs-title">{{ "Preferences" | tr }}</h2>
+        <button type="button" class="mesh-dialog-close" aria-label="{{ "Close" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <form class="mesh-dialog-body" method="dialog">
+        <fieldset>
+            <legend>{{ "Theme" | tr }}</legend>
+            <div class="mesh-segmented" style="--n:3">
+                <label><input type="radio" name="theme" value="auto">{{ "Automatic" | tr }}</label>
+                <label><input type="radio" name="theme" value="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></svg>{{ "Light" | tr }}</label>
+                <label><input type="radio" name="theme" value="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></svg>{{ "Dark" | tr }}</label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>{{ "Map theme" | tr }}</legend>
+            <div class="mesh-segmented" style="--n:3">
+                <label><input type="radio" name="mapTheme" value="page">{{ "As the page" | tr }}</label>
+                <label><input type="radio" name="mapTheme" value="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></svg>{{ "Light" | tr }}</label>
+                <label><input type="radio" name="mapTheme" value="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></svg>{{ "Dark" | tr }}</label>
+            </div>
+        </fieldset>
+        {%- if not map_tiles.custom %}
+        <fieldset id="prefs-map-type">
+            <legend>{{ "Map type" | tr }}</legend>
+            <div class="mesh-segmented" style="--n:2">
+                <label><input type="radio" name="mapType" value="png">{{ "PNG" | tr }}</label>
+                <label><input type="radio" name="mapType" value="vector">{{ "Vector" | tr }}</label>
+            </div>
+        </fieldset>
+        {%- endif %}
+        <fieldset id="prefs-map-colors-png">
+            <legend>{{ "Map colours" | tr }}</legend>
+            <div class="mesh-segmented" style="--n:2">
+                <label><input type="radio" name="mapColorsPng" value="full">{{ "In colour" | tr }}</label>
+                <label><input type="radio" name="mapColorsPng" value="gray">{{ "Black and white" | tr }}</label>
+            </div>
+        </fieldset>
+        <fieldset id="prefs-map-colors-vector" hidden>
+            <legend>{{ "Map colours" | tr }}</legend>
+            <div class="mesh-segmented" style="--n:3">
+                <label><input type="radio" name="mapColorsVector" value="full">{{ "Detailed" | tr }}</label>
+                <label><input type="radio" name="mapColorsVector" value="vivid">{{ "Vivid" | tr }}</label>
+                <label><input type="radio" name="mapColorsVector" value="gray">{{ "Plain" | tr }}</label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>{{ "Style" | tr }}</legend>
+            <div class="mesh-segmented" style="--n:2">
+                <label><input type="radio" name="style" value="soft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4z"/></svg>{{ "Soft" | tr }}</label>
+                <label><input type="radio" name="style" value="technical"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16h-16zM4 10h16M10 10v10"/></svg>{{ "Technical" | tr }}</label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>{{ "Colour" | tr }}</legend>
+            <div class="mesh-segmented mesh-swatches" style="--n:6">
+                <label title="{{ "Blue" | tr }}"><input type="radio" name="accent" value="blue"><span class="mesh-swatch" style="--swatch:#245ea8;--swatch-dark:#8bbcff"></span><span class="visually-hidden">{{ "Blue" | tr }}</span></label>
+                <label title="{{ "Green" | tr }}"><input type="radio" name="accent" value="green"><span class="mesh-swatch" style="--swatch:#0b7a52;--swatch-dark:#4cc38a"></span><span class="visually-hidden">{{ "Green" | tr }}</span></label>
+                <label title="{{ "Amber" | tr }}"><input type="radio" name="accent" value="amber"><span class="mesh-swatch" style="--swatch:#875c00;--swatch-dark:#ecb54e"></span><span class="visually-hidden">{{ "Amber" | tr }}</span></label>
+                <label title="{{ "Tile" | tr }}"><input type="radio" name="accent" value="tile"><span class="mesh-swatch" style="--swatch:#a14a2c;--swatch-dark:#f0a385"></span><span class="visually-hidden">{{ "Tile" | tr }}</span></label>
+                <label title="{{ "Violet" | tr }}"><input type="radio" name="accent" value="violet"><span class="mesh-swatch" style="--swatch:#6247aa;--swatch-dark:#b6a4f2"></span><span class="visually-hidden">{{ "Violet" | tr }}</span></label>
+                <label title="{{ "Graphite" | tr }}"><input type="radio" name="accent" value="graphite"><span class="mesh-swatch" style="--swatch:#3e4c5e;--swatch-dark:#b9c6d6"></span><span class="visually-hidden">{{ "Graphite" | tr }}</span></label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend><label for="prefs-language">{{ "Language" | tr }}</label></legend>
+            <select class="mesh-select" id="prefs-language" name="language">
+                <option value="">{{ "The site's" | tr }}</option>
+                {% for language in languages %}<option value="{{ language.code }}">{{ language.name }}</option>{% endfor %}
+            </select>
+        </fieldset>
+        <p class="mesh-prefs-note">{{ "Kept in this browser only." | tr }}</p>
+    </form>
+</dialog>
+
+<script>
+// Dialogs: the about one, opened from the version in the footer, and the
+// preferences, from the gear. A click on the backdrop lands on the dialog itself.
+function meshDialog(dialog, opener) {
+    opener.addEventListener("click", () => dialog.showModal());
+    dialog.querySelector(".mesh-dialog-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+}
+meshDialog(document.getElementById("mesh-about"), document.getElementById("site-version"));
+
+// Preferences: theme, map theme, colour and style apply at once; a language reloads the page in it.
+(() => {
+    const dialog = document.getElementById("mesh-prefs");
+    meshDialog(dialog, document.getElementById("prefs-open"));
+    const form = dialog.querySelector("form");
+    const LANGUAGE_COOKIE = "meshview-lang";
+    const chosenLanguage = (document.cookie.match(/(?:^|;\s*)meshview-lang=([^;]*)/) || [])[1] || "";
+    // The maps' type is offered where vector maps can be drawn: not with the
+    // site's own tiles, nor without WebGL 2. Their colours, as their type has.
+    let webgl2;
+    const vectorMaps = () => {
+        if (meshMapTiles.custom) return false;
+        if (webgl2 === undefined) {
+            try {
+                const gl = document.createElement("canvas").getContext("webgl2");
+                webgl2 = !!gl;
+                gl?.getExtension("WEBGL_lose_context")?.loseContext();
+            } catch (_) { webgl2 = false; }
+        }
+        return webgl2;
+    };
+    const syncMapPrefs = () => {
+        const able = vectorMaps();
+        const vector = able && MeshPrefs.mapType === "vector";
+        const type = document.getElementById("prefs-map-type");
+        if (type) { type.hidden = !able; form.mapType.value = MeshPrefs.mapType; }
+        document.getElementById("prefs-map-colors-png").hidden = vector;
+        document.getElementById("prefs-map-colors-vector").hidden = !vector;
+        form.mapColorsPng.value = MeshPrefs.mapColors === "gray" ? "gray" : "full";
+        form.mapColorsVector.value = MeshPrefs.mapColors;
+    };
+    dialog.addEventListener("toggle", () => {
+        if (!dialog.open) return;
+        form.theme.value = MeshPrefs.theme;
+        form.accent.value = MeshPrefs.accent;
+        form.mapTheme.value = MeshPrefs.mapTheme;
+        syncMapPrefs();
+        form.elements.style.value = MeshPrefs.style;
+        form.language.value = chosenLanguage;
+    });
+    form.addEventListener("change", event => {
+        const field = event.target;
+        if (field.name === "theme") MeshPrefs.theme = field.value;
+        if (field.name === "accent") MeshPrefs.accent = field.value;
+        if (field.name === "mapTheme") MeshPrefs.mapTheme = field.value;
+        if (field.name === "mapType") { MeshPrefs.mapType = field.value; syncMapPrefs(); }
+        if (field.name === "mapColorsPng" || field.name === "mapColorsVector") { MeshPrefs.mapColors = field.value; syncMapPrefs(); }
+        if (field.name === "style") MeshPrefs.style = field.value;
+        if (field.name === "language") {
+            document.cookie = field.value
+                ? `${LANGUAGE_COOKIE}=${field.value}; path=/; max-age=31536000; samesite=lax`
+                : `${LANGUAGE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+            location.reload();
+        }
+    });
+})();
+
+// The site's configuration, for the pages that read it.
+window._siteConfigPromise ||= fetch("/api/v1/config")
+    .then(res => res.json())
+    .then(cfg => (window._siteConfig = cfg))
+    .catch(err => { console.error("Failed to load /api/v1/config:", err); return {}; });
+
+// Starting view for Leaflet maps: a known position, else the configured map
+// area (usually loaded already), else the whole world until the config
+// arrives. Never a hard-coded city; data that loads later fits as usual.
+window.meshMapStartView = (map, position, zoom = 12) => {
+    if (position) return map.setView(position, zoom);
+    const area = cfg => {
+        const s = cfg?.site || {};
+        const b = [[s.map_top_left_lat, s.map_top_left_lon], [s.map_bottom_right_lat, s.map_bottom_right_lon]]
+            .map(pair => pair.map(parseFloat));
+        return b.flat().every(Number.isFinite) ? b : null;
+    };
+    const known = area(window._siteConfig);
+    if (known) return map.fitBounds(known);
+    map.setView([20, 0], 2);
+    let moved = false;
+    map.once("movestart", () => { moved = true; });
+    window._siteConfigPromise?.then(cfg => {
+        const later = area(cfg);
+        if (later && !moved) map.fitBounds(later);
+    });
+};
+
+// Elements marked data-translate take the string of that key from a page's dictionary.
+function applyTranslations(dict) {
+    document.querySelectorAll("[data-translate]").forEach(el => {
+        const value = dict[el.dataset.translate];
+        if (!value) return;
+        if (el.placeholder) el.placeholder = value;
+        else if (el.tagName === "INPUT" && el.value) el.value = value;
+        else el.textContent = value;
+    });
+}
+
+// The announcement: dismissing it hides that text in this browser until it changes.
+(() => {
+    const ANNOUNCEMENT_KEY = "meshview-announcement-dismissed";
+    const banner = document.getElementById("site-announcement");
+    const text = document.getElementById("site-announcement-text").textContent.trim();
+    let dismissed = null;
+    try { dismissed = localStorage.getItem(ANNOUNCEMENT_KEY); } catch {}
+    if (!text || dismissed === text) return;
+    banner.hidden = false;
+    document.getElementById("site-announcement-close").addEventListener("click", () => {
+        banner.hidden = true;
+        try { localStorage.setItem(ANNOUNCEMENT_KEY, text); } catch {}
+    }, {once: true});
+})();
+
+// The menu: every section on one line; what does not fit goes into "More", the
+// links first, then the least used sections. On a phone it is a panel instead.
+(() => {
+    const OVERFLOW_ORDER = ["links", "net", "stats", "top", "graphs", "chat", "nodes", "everything", "map"];
+    const MOBILE = window.matchMedia("(max-width:860px)");
+    const menu = document.getElementById("site-menu");
+    const list = menu.querySelector(".mesh-nav-items");
+    const more = menu.querySelector(".mesh-more");
+    const button = more.querySelector(".mesh-more-button");
+    const panel = more.querySelector(".mesh-more-menu");
+    const links = [...list.querySelectorAll("a")];
+    const groups = [...new Set(links.map(link => link.dataset.group))];
+    const rank = group => {
+        const index = OVERFLOW_ORDER.indexOf(group);
+        return index === -1 ? OVERFLOW_ORDER.length : index;
+    };
+    const setOpen = open => {
+        panel.hidden = !open;
+        button.setAttribute("aria-expanded", String(open));
+    };
+    const overflowing = () => list.scrollWidth > list.clientWidth + 1;
+
+    function layout() {
+        setOpen(false);
+        more.hidden = true;
+        button.classList.remove("active");
+        // Everything back in its place, in the order the page has it.
+        list.replaceChildren(...originalOrder);
+        panel.replaceChildren();
+        if (MOBILE.matches || !overflowing()) return;
+        more.hidden = false;
+        const moved = [];
+        for (const group of [...groups].sort((a, b) => rank(a) - rank(b))) {
+            if (!overflowing()) break;
+            links.filter(link => link.dataset.group === group).forEach(link => moved.push(link));
+            moved.forEach(link => link.remove());
+        }
+        const ordered = links.filter(link => moved.includes(link));
+        const items = [];
+        ordered.forEach((link, index) => {
+            if (index > 0 && link.dataset.group === "links" && ordered[index - 1].dataset.group !== "links") {
+                const separator = document.createElement("div");
+                separator.className = "mesh-more-separator";
+                separator.setAttribute("role", "separator");
+                items.push(separator);
+            }
+            items.push(link);
+        });
+        panel.replaceChildren(...items);
+        button.classList.toggle("active", ordered.some(link => link.classList.contains("active")));
+    }
+    const originalOrder = [...list.children];
+
+    button.addEventListener("click", () => setOpen(panel.hidden));
+    more.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !panel.hidden) { setOpen(false); button.focus(); }
+    });
+    more.addEventListener("focusout", event => { if (!more.contains(event.relatedTarget)) setOpen(false); });
+    document.addEventListener("click", event => { if (!more.contains(event.target)) setOpen(false); });
+
+    let frame = 0;
+    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(layout); };
+    new ResizeObserver(schedule).observe(menu.closest(".mesh-header-inner"));
+    MOBILE.addEventListener("change", schedule);
+    document.fonts?.ready.then(schedule);
+    layout();
+
+    // On a phone, the panel under the header.
+    const toggle = document.querySelector(".mesh-menu-toggle");
+    const setPanel = open => {
+        toggle.setAttribute("aria-expanded", String(open));
+        menu.classList.toggle("is-open", open);
+        toggle.querySelector(".when-closed").toggleAttribute("hidden", open);
+        toggle.querySelector(".when-open").toggleAttribute("hidden", !open);
+    };
+    toggle.addEventListener("click", () => {
+        const open = toggle.getAttribute("aria-expanded") !== "true";
+        setPanel(open);
+        if (open) menu.querySelector("a")?.focus();
+    });
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && menu.classList.contains("is-open")) { setPanel(false); toggle.focus(); }
+    });
+    document.addEventListener("click", event => {
+        if (menu.classList.contains("is-open") && !menu.contains(event.target) && !toggle.contains(event.target)) setPanel(false);
+    });
+    MOBILE.addEventListener("change", () => setPanel(false));
+})();
+
+// Data headings: when the actions drop under the title for want of room, the
+// heading is .is-stacked and they take the whole line, a select growing into
+// it. Whether they fit is measured with the class off, at every resize.
+document.querySelectorAll(".mesh-data-page .data-heading").forEach(heading => {
+    const title = heading.querySelector(".data-title");
+    const actions = heading.querySelector(".data-actions");
+    if (!title || !actions) return;
+    const update = () => {
+        heading.classList.remove("is-stacked");
+        const stacked = actions.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1;
+        heading.classList.toggle("is-stacked", stacked);
+    };
+    new ResizeObserver(update).observe(heading);
+    update();
+});
+
+// Card tables turn into cards under their own data-cards-below width and, in a
+// data table's wrap, whenever as a table they would not fit it: the width they
+// needed is kept, to be a table again once there is room for it. Other data
+// tables scroll sideways (.is-wide) when they do not fit, and their heading row
+// follows the page while they do. Changing mode, the heading row does not slide
+// (.is-switching) from where it was.
+document.querySelectorAll("table.card-table").forEach(table => {
+    const query = window.matchMedia(`(max-width:${Number(table.dataset.cardsBelow) || 700}px)`);
+    const wrap = table.parentElement.closest(".data-table-wrap");
+    let needed = 0;
+    const apply = () => {
+        let cards = query.matches;
+        if (!cards && wrap) {
+            if (table.classList.contains("is-cards")) cards = wrap.clientWidth < needed;
+            else if (table.scrollWidth > wrap.clientWidth + 1) { needed = table.scrollWidth; cards = true; }
+        }
+        table.classList.toggle("is-cards", cards);
+    };
+    query.addEventListener("change", apply);
+    table.meshCardsApply = apply;
+    apply();
+});
+document.querySelectorAll(".data-table-wrap").forEach(wrap => {
+    let switching = 0;
+    const update = () => {
+        const table = wrap.querySelector("table");
+        if (!table) return;
+        const before = wrap.className + table.className;
+        table.meshCardsApply?.();
+        const wide = !table.classList.contains("is-cards") && table.scrollWidth > wrap.clientWidth + 1;
+        wrap.classList.toggle("is-wide", wide);
+        if (wrap.className + table.className !== before) {
+            wrap.classList.add("is-switching");
+            cancelAnimationFrame(switching);
+            switching = requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.remove("is-switching")));
+        }
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(wrap);
+    const table = wrap.querySelector("table");
+    if (table) observer.observe(table);
+    update();
+});
+
+// The header hides while scrolling down and comes back on the way up.
+(() => {
+    const header = document.querySelector(".mesh-header");
+    const root = document.documentElement;
+    let lastY = window.scrollY;
+    const setHidden = hidden => {
+        header.classList.toggle("is-hidden", hidden);
+        root.style.setProperty("--header-offset", hidden ? "0px" : `${header.offsetHeight}px`);
+    };
+    const update = () => {
+        const y = window.scrollY;
+        // Visible near the top, with a menu open, or with keyboard focus inside.
+        const busy = header.querySelector('[aria-expanded="true"]') || header.contains(document.activeElement);
+        if (busy || y <= header.offsetHeight) { setHidden(false); lastY = y; return; }
+        if (Math.abs(y - lastY) < 6) return;
+        setHidden(y > lastY);
+        lastY = y;
+    };
+    let frame = 0;
+    window.addEventListener("scroll", () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); }, {passive: true});
+    window.addEventListener("resize", update);
+    header.addEventListener("focusin", () => setHidden(false));
+    setHidden(false);
+})();
+</script>
+</body>
+</html>

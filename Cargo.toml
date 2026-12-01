@@ -1,0 +1,12 @@
+# One crate, in a workspace as Meshview's is, so that the layout of both
+# projects is the same and a crate can be added beside it when it is worth it.
+[workspace]
+members = ["meshview-core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+authors = ["Óscar García Amor <ogarcia@connectical.com>"]
+repository = "https://github.com/meshview/core"

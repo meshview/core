@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Óscar García Amor <ogarcia@connectical.com>
+
+//! MeshCore messages for the tests, built as an observer would publish them:
+//! adverts signed with keys made here, and channel messages encrypted with the
+//! channel's secret, both as the firmware makes them.
+
+use aes::Aes128;
+use aes::cipher::{BlockCipherEncrypt, KeyInit};
+use ed25519_dalek::{Signer, SigningKey};
+use hmac::{Hmac, Mac};
+use meshview_core::meshcore::{ChannelSecret, to_hex};
+use serde_json::{Value, json};
+use sha2::Sha256;
+
+/// A node's key pair, made from a seed so that it is the same every run.
+pub fn key(seed: u8) -> SigningKey {
+    SigningKey::from_bytes(&[seed; 32])
+}
+
+/// A node's public key in hex, as topics carry it.
+pub fn public_hex(key: &SigningKey) -> String {
+    to_hex(key.verifying_key().as_bytes()).to_uppercase()
+}
+
+/// A flood packet's bytes: header, path length with the hash size, path, payload.
+pub fn flood(payload_type: u8, hash_size: u8, path: &[u8], payload: &[u8]) -> Vec<u8> {
+    let hops = path.len() / usize::from(hash_size);
+    let mut raw = vec![(payload_type << 2) | 1, ((hash_size - 1) << 6) | hops as u8];
+    raw.extend_from_slice(path);
+    raw.extend_from_slice(payload);
+    raw
+}
+
+/// An advert's payload, signed by `key`: a repeater, with a position and a name.
+pub fn advert(key: &SigningKey, timestamp: u32, name: &str, position: (f64, f64)) -> Vec<u8> {
+    let mut data = vec![0x80 | 0x10 | 2];
+    data.extend_from_slice(&((position.0 * 1e6) as i32).to_le_bytes());
+    data.extend_from_slice(&((position.1 * 1e6) as i32).to_le_bytes());
+    data.extend_from_slice(name.as_bytes());
+
+    let public = key.verifying_key().to_bytes();
+    let mut signed = public.to_vec();
+    signed.extend_from_slice(&timestamp.to_le_bytes());
+    signed.extend_from_slice(&data);
+    let signature = key.sign(&signed).to_bytes();
+
+    let mut payload = public.to_vec();
+    payload.extend_from_slice(&timestamp.to_le_bytes());
+    payload.extend_from_slice(&signature);
+    payload.extend_from_slice(&data);
+    payload
+}
+
+/// A channel message's payload, encrypted with `secret` as the firmware does:
+/// timestamp, plain text type, `sender: text`, padded, then the MAC.
+pub fn group_text(secret: &ChannelSecret, timestamp: u32, text: &str) -> Vec<u8> {
+    let mut plain = timestamp.to_le_bytes().to_vec();
+    plain.push(0);
+    plain.extend_from_slice(text.as_bytes());
+    while !plain.len().is_multiple_of(16) {
+        plain.push(0);
+    }
+    let cipher = Aes128::new_from_slice(&secret.bytes()[..16]).unwrap();
+    for block in plain.as_chunks_mut::<16>().0 {
+        cipher.encrypt_block(block.into());
+    }
+    let mut mac_key = [0u8; 32];
+    mac_key[..secret.bytes().len()].copy_from_slice(secret.bytes());
+    let mut hmac = <Hmac<Sha256> as Mac>::new_from_slice(&mac_key).unwrap();
+    hmac.update(&plain);
+    let mac = hmac.finalize().into_bytes();
+
+    let mut payload = vec![secret.hash(), mac[0], mac[1]];
+    payload.extend_from_slice(&plain);
+    payload
+}
+
+/// The topic an observer publishes to.
+pub fn topic(observer: &SigningKey, leaf: &str) -> String {
+    format!("meshcore/GAL/{}/{leaf}", public_hex(observer))
+}
+
+/// A packet as an observer publishes it, with the signal it heard it with.
+pub fn packet_message(observer: &SigningKey, raw: &[u8], snr: &str, rssi: &str) -> Vec<u8> {
+    json!({
+        "origin": "Test Observer",
+        "origin_id": public_hex(observer),
+        "timestamp": "2026-12-01T09:12:47.000000",
+        "type": "PACKET",
+        "direction": "rx",
+        "raw": to_hex(raw).to_uppercase(),
+        "SNR": snr,
+        "RSSI": rssi,
+        "score": "1000",
+    })
+    .to_string()
+    .into_bytes()
+}
+
+/// An observer's status, with or without its statistics.
+pub fn status_message(observer: &SigningKey, uptime: Option<i64>) -> Vec<u8> {
+    let mut status = json!({
+        "status": "online",
+        "timestamp": "2026-12-01T09:13:01.000000",
+        "origin": "Test Observer",
+        "origin_id": public_hex(observer),
+        "model": "Heltec_V3",
+        "firmware_version": "v1.16.0",
+        "radio": "869.617981,62.5,7,6",
+        "client_version": "v1.16.0",
+        "repeat": "off",
+        "lat": 42.4,
+        "lon": -8.7,
+    });
+    if let Some(uptime) = uptime {
+        status["stats"] = json!({
+            "battery_mv": 4174,
+            "uptime_secs": uptime,
+            "errors": 0,
+            "queue_len": 0,
+            "noise_floor": -115,
+            "tx_air_secs": 0,
+            "rx_air_secs": 55824,
+            "recv_errors": 19767,
+            "internal_heap": 132360,
+        });
+    }
+    status.to_string().into_bytes()
+}
+
+/// A JSON value as bytes.
+pub fn bytes(value: Value) -> Vec<u8> {
+    value.to_string().into_bytes()
+}
+
+use meshview_core::config::Config;
+use meshview_core::db::Pool;
+use meshview_core::db::write;
+use meshview_core::ingest::store::{Outcome, Store};
+
+/// What a run of [`scenario`] left, by what was asked.
+pub type Left = Vec<(&'static str, Vec<i64>)>;
+
+/// Feeds a store a little of everything, checking what each message came to,
+/// and answers what is left in the database: the same, whichever it is.
+pub async fn scenario(pool: Pool) -> Left {
+    let config = Config::parse("[[channel]]\nname = \"#galicia\"\n").unwrap();
+    let mut store = Store::new(pool.clone(), &config).await.unwrap();
+    let (a, b, repeater) = (key(1), key(2), key(3));
+    let public = ChannelSecret::public();
+
+    let mut feed =
+        async |topic: String, message: Vec<u8>| store.process(&topic, &message).await.unwrap();
+
+    assert_eq!(
+        feed(topic(&a, "status"), status_message(&a, Some(1000))).await,
+        Outcome::Status
+    );
+
+    // An advert heard by two observers, along two paths.
+    let advert_raw = flood(
+        4,
+        2,
+        &[0xC1, 0x4F],
+        &advert(&repeater, 1000, "Monte Faro", (42.2, -8.8)),
+    );
+    let direct_raw = flood(
+        4,
+        2,
+        &[],
+        &advert(&repeater, 1000, "Monte Faro", (42.2, -8.8)),
+    );
+    assert_eq!(
+        feed(
+            topic(&a, "packets"),
+            packet_message(&a, &advert_raw, "11.2", "-97")
+        )
+        .await,
+        Outcome::NewPacket
+    );
+    assert_eq!(
+        feed(
+            topic(&b, "packets"),
+            packet_message(&b, &direct_raw, "-4.0", "-110")
+        )
+        .await,
+        Outcome::Sighting
+    );
+    // The same message published twice is one sighting.
+    assert_eq!(
+        feed(
+            topic(&a, "packets"),
+            packet_message(&a, &advert_raw, "11.2", "-97")
+        )
+        .await,
+        Outcome::Duplicate
+    );
+    // The same frame heard again, by the signal, is another.
+    assert_eq!(
+        feed(
+            topic(&a, "packets"),
+            packet_message(&a, &advert_raw, "9.5", "-99")
+        )
+        .await,
+        Outcome::Sighting
+    );
+
+    // An older advert, played again: stored as a packet, not taken.
+    let older = flood(
+        4,
+        1,
+        &[0x11],
+        &advert(&repeater, 900, "Old Name", (1.0, 1.0)),
+    );
+    assert_eq!(
+        feed(
+            topic(&a, "packets"),
+            packet_message(&a, &older, "10", "-90")
+        )
+        .await,
+        Outcome::NewPacket
+    );
+    // A newer one whose name was changed after signing: not taken either.
+    let mut forged = advert(&repeater, 2000, "Monte Faro", (42.2, -8.8));
+    let last = forged.len() - 1;
+    forged[last] ^= 0x20;
+    let forged = flood(4, 1, &[], &forged);
+    assert_eq!(
+        feed(
+            topic(&a, "packets"),
+            packet_message(&a, &forged, "10", "-90")
+        )
+        .await,
+        Outcome::NewPacket
+    );
+
+    // Public, which mentions a hashtag; then that hashtag, found; then a
+    // channel configured; then one nobody can read.
+    for (secret, text) in [
+        (public.clone(), "Ana: pasaos por #vigo"),
+        (ChannelSecret::hashtag("#vigo"), "Bea: probando"),
+        (ChannelSecret::hashtag("#galicia"), "Cris: bos días"),
+        (ChannelSecret::new(&[9; 16]).unwrap(), "Dani: secreto"),
+    ] {
+        let raw = flood(5, 1, &[0x22], &group_text(&secret, 1_796_117_000, text));
+        assert_eq!(
+            feed(topic(&b, "packets"), packet_message(&b, &raw, "5", "-100")).await,
+            Outcome::NewPacket
+        );
+    }
+
+    // What is not to be stored.
+    let mut sent = serde_json::from_slice::<Value>(&packet_message(&a, &older, "1", "-1")).unwrap();
+    sent["direction"] = json!("tx");
+    assert_eq!(
+        feed(topic(&a, "packets"), bytes(sent)).await,
+        Outcome::Ignored
+    );
+    assert_eq!(
+        feed(
+            "meshcore/GAL/notakey/packets".into(),
+            packet_message(&a, &older, "1", "-1")
+        )
+        .await,
+        Outcome::Ignored
+    );
+    assert_eq!(
+        feed(topic(&a, "packets"), bytes(json!({"raw": "01C0AA"}))).await,
+        Outcome::Ignored
+    );
+    assert_eq!(
+        feed(topic(&a, "raw"), bytes(json!({"data": "00"}))).await,
+        Outcome::Ignored
+    );
+
+    // Statistics: not again so soon, but a restart always.
+    feed(topic(&a, "status"), status_message(&a, Some(1100))).await;
+    feed(topic(&a, "status"), status_message(&a, Some(10))).await;
+    // And B goes away, as a last will says.
+    feed(
+        topic(&b, "status"),
+        bytes(json!({"status": "offline", "origin_id": public_hex(&b)})),
+    )
+    .await;
+
+    let mut left = Left::new();
+    for (what, sql) in [
+        ("packets", "SELECT count(*) FROM packet"),
+        ("sightings", "SELECT count(*) FROM packet_seen"),
+        (
+            "sightings with signal",
+            "SELECT count(*) FROM packet_seen WHERE snr IS NOT NULL",
+        ),
+        ("nodes", "SELECT count(*) FROM node"),
+        ("observers", "SELECT count(*) FROM observer"),
+        (
+            "repeater",
+            "SELECT advert_ts FROM node WHERE name = 'Monte Faro' AND node_type = 2 \
+             AND lat > 42.19 AND lat < 42.21",
+        ),
+        ("messages", "SELECT count(*) FROM text_message"),
+        (
+            "channels",
+            "SELECT count(*) FROM channel WHERE source = 'discovered' AND name = '#vigo'",
+        ),
+        ("channel rows", "SELECT count(*) FROM channel"),
+        ("stats", "SELECT count(*) FROM observer_stats"),
+        (
+            "observer",
+            "SELECT CAST(sf AS BIGINT) * 1000 + cr FROM observer WHERE model = 'Heltec_V3' AND repeat = false",
+        ),
+        (
+            "offline",
+            "SELECT count(*) FROM observer WHERE offline_us IS NOT NULL",
+        ),
+    ] {
+        left.push((what, write::integers(&pool, sql, &[]).await.unwrap()));
+    }
+    left
+}

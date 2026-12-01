@@ -1,0 +1,810 @@
+/* Meshview's own stylesheet: the theme, a reset, and what every page shares.
+   The theme is two attributes on <html>, set by theme.js before the page paints:
+   data-theme (light or dark) and data-accent (blue, the default, green, amber,
+   tile, violet or graphite); each accent also tints the neutrals its way.
+   data-map-theme (light or dark) and data-map-colors (gray, or none) only
+   darken and grey the maps' PNG tiles (see map-vector.js), and data-style
+   (soft or technical, at the end) changes only the shapes and the type.
+   The --mesh-* names are the ones every page's styles use. */
+
+/* ---- Theme ------------------------------------------------------------- */
+
+:root {
+    color-scheme:light;
+    --mesh-font:"Inter Variable",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mesh-mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+    --mesh-figure-font:var(--mesh-font);
+    --mesh-radius:10px;
+    --mesh-radius-sm:8px;
+    --mesh-radius-xs:6px;
+    --mesh-radius-lg:14px;
+    --mesh-radius-pill:999px;
+    --mesh-control:36px;
+    --mesh-row:40px;
+    --mesh-cell-y:4px;
+    --mesh-cell-x:14px;
+
+    --mesh-page:#f1f4f9;
+    --mesh-surface:#ffffff;
+    --mesh-surface-2:#f6f8fb;
+    --mesh-stripe:#f6f8fb;
+    --mesh-border:#d9e1ec;
+    --mesh-border-soft:#e8edf4;
+    --mesh-border-strong:#c6d2e2;
+    --mesh-text:#1d2a3b;
+    --mesh-nav-text:#3d4d63;
+    --mesh-muted:#566579;
+    --mesh-primary:#245ea8;
+    --mesh-primary-dark:#19467f;
+    --mesh-primary-rgb:36,94,168;
+    --mesh-second-rgb:232,152,40;
+    --mesh-on-primary:#ffffff;
+    --mesh-soft:#e6eef9;
+    --mesh-hover:#dce8f8;
+    --mesh-brand:#245ea8;
+    --mesh-brand-deep:#19467f;
+    --mesh-chat-stripe:#eef3fb;
+    --mesh-pulse-soft:#edf4ff;
+    --mesh-pulse-peak:#c9defa;
+    --mesh-pulse-mid:#deebfc;
+    --mesh-live:#198754;
+    --mesh-danger:#b42318;
+    --mesh-scrim:rgba(16,25,37,.45);
+    --mesh-shadow:0 12px 32px rgba(16,25,37,.16);
+    --mesh-shadow-card:0 2px 12px rgba(16,25,37,.10);
+    --mesh-shadow-float:0 2px 8px rgba(16,25,37,.18);
+    --mesh-shadow-thumb:0 1px 3px rgba(16,25,37,.14);
+}
+:root[data-theme="dark"] {
+    color-scheme:dark;
+    --mesh-page:#0f1724;
+    --mesh-surface:#162032;
+    --mesh-surface-2:#1a2639;
+    --mesh-stripe:#1a2639;
+    --mesh-border:#2c3b52;
+    --mesh-border-soft:#223047;
+    --mesh-border-strong:#38496a;
+    --mesh-text:#e2eaf6;
+    --mesh-nav-text:#b7c4d8;
+    --mesh-muted:#9aa9bd;
+    --mesh-primary:#8bbcff;
+    --mesh-primary-dark:#b6d5ff;
+    --mesh-primary-rgb:139,188,255;
+    --mesh-on-primary:#0f1724;
+    --mesh-soft:#1f3352;
+    --mesh-hover:#29486c;
+    --mesh-brand:#22406b;
+    --mesh-brand-deep:#112b4b;
+    --mesh-chat-stripe:#20314a;
+    --mesh-pulse-soft:#203653;
+    --mesh-pulse-peak:#355d8e;
+    --mesh-pulse-mid:#29486c;
+    --mesh-live:#4cc38a;
+    --mesh-danger:#ffb4a6;
+    --mesh-scrim:rgba(0,0,0,.55);
+    --mesh-shadow:0 12px 32px rgba(0,0,0,.45);
+}
+:root[data-accent="green"] {
+    --mesh-page:#eef2ee;
+    --mesh-surface-2:#f6f9f6;
+    --mesh-stripe:#f6f9f6;
+    --mesh-border:#d3ddd6;
+    --mesh-border-soft:#e7ede8;
+    --mesh-border-strong:#c3d0c7;
+    --mesh-text:#0f1c17;
+    --mesh-nav-text:#3f5249;
+    --mesh-muted:#52645c;
+    --mesh-primary:#0b7a52;
+    --mesh-primary-dark:#075c3d;
+    --mesh-primary-rgb:11,122,82;
+    --mesh-soft:#e3f1ea;
+    --mesh-hover:#d3eadd;
+    --mesh-brand:#0b7a52;
+    --mesh-brand-deep:#075c3d;
+    --mesh-chat-stripe:#eaf3ee;
+    --mesh-pulse-soft:#eaf5ef;
+    --mesh-pulse-peak:#bfe3cf;
+    --mesh-pulse-mid:#d6eee0;
+    --mesh-live:#14a06b;
+}
+:root[data-accent="green"][data-theme="dark"] {
+    --mesh-page:#0e1512;
+    --mesh-surface:#151f1a;
+    --mesh-surface-2:#1a2620;
+    --mesh-stripe:#1a2620;
+    --mesh-border:#2a3a32;
+    --mesh-border-soft:#22302a;
+    --mesh-border-strong:#36493f;
+    --mesh-text:#e3ece6;
+    --mesh-nav-text:#b9c8bf;
+    --mesh-muted:#93a69b;
+    --mesh-primary:#4cc38a;
+    --mesh-primary-dark:#7fd8ab;
+    --mesh-primary-rgb:76,195,138;
+    --mesh-on-primary:#0e1512;
+    --mesh-soft:#1c3329;
+    --mesh-hover:#244234;
+    --mesh-brand:#1c4a35;
+    --mesh-brand-deep:#12321f;
+    --mesh-chat-stripe:#1b2b23;
+    --mesh-pulse-soft:#1c3329;
+    --mesh-pulse-peak:#2f6b4c;
+    --mesh-pulse-mid:#244234;
+    --mesh-live:#4cc38a;
+}
+/* Amber, tile, violet and graphite (all but neutral): the blue's lightnesses with
+   their own hue, so every accent reads the same. Beside the warm ones, amber and
+   tile, a chart's second series (--mesh-second-rgb, orange) turns a cool blue. */
+:root[data-accent="amber"] {
+    --mesh-page:#f6f3ef;
+    --mesh-surface-2:#f9f8f5;
+    --mesh-stripe:#f9f8f5;
+    --mesh-border:#e5dfd6;
+    --mesh-border-soft:#f0ece6;
+    --mesh-border-strong:#d8d0c2;
+    --mesh-text:#312819;
+    --mesh-nav-text:#564a37;
+    --mesh-muted:#6d6251;
+    --mesh-primary:#875c00;
+    --mesh-primary-dark:#674500;
+    --mesh-primary-rgb:135,92,0;
+    --mesh-second-rgb:30,124,176;
+    --mesh-on-primary:#ffffff;
+    --mesh-soft:#f3ece3;
+    --mesh-hover:#efe5d8;
+    --mesh-brand:#7e5603;
+    --mesh-brand-deep:#5f3f00;
+    --mesh-chat-stripe:#f6f2ec;
+    --mesh-pulse-soft:#f9f3ea;
+    --mesh-pulse-peak:#eadac2;
+    --mesh-pulse-mid:#f2e8da;
+}
+:root[data-accent="amber"][data-theme="dark"] {
+    --mesh-page:#1c160a;
+    --mesh-surface:#281e0f;
+    --mesh-surface-2:#2e2413;
+    --mesh-stripe:#2e2413;
+    --mesh-border:#443825;
+    --mesh-border-soft:#3a2e1a;
+    --mesh-border-strong:#57462a;
+    --mesh-text:#efe8df;
+    --mesh-nav-text:#ccc2b1;
+    --mesh-muted:#b1a695;
+    --mesh-primary:#ecb54e;
+    --mesh-primary-dark:#ffd180;
+    --mesh-primary-rgb:236,181,78;
+    --mesh-second-rgb:112,186,232;
+    --mesh-on-primary:#1c160a;
+    --mesh-soft:#442e00;
+    --mesh-hover:#5d4103;
+    --mesh-brand:#553b00;
+    --mesh-brand-deep:#3a2700;
+    --mesh-chat-stripe:#412c02;
+    --mesh-pulse-soft:#473100;
+    --mesh-pulse-peak:#775402;
+    --mesh-pulse-mid:#5d4103;
+}
+:root[data-accent="tile"] {
+    --mesh-page:#f8f3f1;
+    --mesh-surface-2:#faf7f6;
+    --mesh-stripe:#faf7f6;
+    --mesh-border:#e9ded9;
+    --mesh-border-soft:#f2ebe8;
+    --mesh-border-strong:#ddcdc6;
+    --mesh-text:#36251d;
+    --mesh-nav-text:#5c463d;
+    --mesh-muted:#735f56;
+    --mesh-primary:#a14a2c;
+    --mesh-primary-dark:#84300f;
+    --mesh-primary-rgb:161,74,44;
+    --mesh-second-rgb:30,124,176;
+    --mesh-soft:#f7eae5;
+    --mesh-hover:#f6e2db;
+    --mesh-brand:#974123;
+    --mesh-brand-deep:#723018;
+    --mesh-chat-stripe:#faf0ed;
+    --mesh-pulse-soft:#fdf0ec;
+    --mesh-pulse-peak:#f6d3c8;
+    --mesh-pulse-mid:#fae4de;
+}
+:root[data-accent="tile"][data-theme="dark"] {
+    --mesh-page:#20140e;
+    --mesh-surface:#2c1b14;
+    --mesh-surface-2:#332119;
+    --mesh-stripe:#332119;
+    --mesh-border:#4b352b;
+    --mesh-border-soft:#402a20;
+    --mesh-border-strong:#5f4133;
+    --mesh-text:#f2e7e1;
+    --mesh-nav-text:#d2beb6;
+    --mesh-muted:#b7a39a;
+    --mesh-primary:#f0a385;
+    --mesh-primary-dark:#fec2aa;
+    --mesh-primary-rgb:240,163,133;
+    --mesh-second-rgb:112,186,232;
+    --mesh-on-primary:#20140e;
+    --mesh-soft:#4b281b;
+    --mesh-hover:#643a29;
+    --mesh-brand:#61311d;
+    --mesh-brand-deep:#441f10;
+    --mesh-chat-stripe:#45281d;
+    --mesh-pulse-soft:#4d2b1e;
+    --mesh-pulse-peak:#834a34;
+    --mesh-pulse-mid:#643a29;
+}
+:root[data-accent="violet"] {
+    --mesh-page:#f4f3f8;
+    --mesh-surface-2:#f8f7fb;
+    --mesh-stripe:#f8f7fb;
+    --mesh-border:#e1deeb;
+    --mesh-border-soft:#edebf3;
+    --mesh-border-strong:#d2cee0;
+    --mesh-text:#2a2639;
+    --mesh-nav-text:#4d4861;
+    --mesh-muted:#656077;
+    --mesh-primary:#6247aa;
+    --mesh-primary-dark:#4b2c8d;
+    --mesh-primary-rgb:98,71,170;
+    --mesh-soft:#edebfa;
+    --mesh-hover:#e7e4f9;
+    --mesh-brand:#6349ac;
+    --mesh-brand-deep:#4a3582;
+    --mesh-chat-stripe:#f3f1fb;
+    --mesh-pulse-soft:#f3f2ff;
+    --mesh-pulse-peak:#dcd7fc;
+    --mesh-pulse-mid:#eae6fd;
+}
+:root[data-accent="violet"][data-theme="dark"] {
+    --mesh-page:#181423;
+    --mesh-surface:#211c30;
+    --mesh-surface-2:#272237;
+    --mesh-stripe:#272237;
+    --mesh-border:#3c3650;
+    --mesh-border-soft:#312b45;
+    --mesh-border-strong:#4c4366;
+    --mesh-text:#eae7f5;
+    --mesh-nav-text:#c4bfd6;
+    --mesh-muted:#a9a4bb;
+    --mesh-primary:#b6a4f2;
+    --mesh-primary-dark:#cec0ff;
+    --mesh-primary-rgb:182,164,242;
+    --mesh-on-primary:#181423;
+    --mesh-soft:#352c50;
+    --mesh-hover:#493e6a;
+    --mesh-brand:#433668;
+    --mesh-brand-deep:#2d2349;
+    --mesh-chat-stripe:#322b48;
+    --mesh-pulse-soft:#372f51;
+    --mesh-pulse-peak:#5f508b;
+    --mesh-pulse-mid:#493e6a;
+}
+:root[data-accent="graphite"] {
+    --mesh-page:#f3f4f5;
+    --mesh-surface-2:#f7f8f9;
+    --mesh-stripe:#f7f8f9;
+    --mesh-border:#dee0e3;
+    --mesh-border-soft:#ebedee;
+    --mesh-border-strong:#ced1d5;
+    --mesh-text:#26292e;
+    --mesh-nav-text:#484c52;
+    --mesh-muted:#606469;
+    --mesh-primary:#3e4c5e;
+    --mesh-primary-dark:#273546;
+    --mesh-primary-rgb:62,76,94;
+    --mesh-soft:#ebedf0;
+    --mesh-hover:#e4e7eb;
+    --mesh-brand:#526073;
+    --mesh-brand-deep:#3c4856;
+    --mesh-chat-stripe:#f1f3f5;
+    --mesh-pulse-soft:#f1f4f6;
+    --mesh-pulse-peak:#d7dde4;
+    --mesh-pulse-mid:#e6eaee;
+}
+:root[data-accent="graphite"][data-theme="dark"] {
+    --mesh-page:#15171a;
+    --mesh-surface:#1d2025;
+    --mesh-surface-2:#23262b;
+    --mesh-stripe:#23262b;
+    --mesh-border:#373b40;
+    --mesh-border-soft:#2c3036;
+    --mesh-border-strong:#444a52;
+    --mesh-text:#e7e9ec;
+    --mesh-nav-text:#c0c3c8;
+    --mesh-muted:#a4a8ad;
+    --mesh-primary:#b9c6d6;
+    --mesh-primary-dark:#d2dff0;
+    --mesh-primary-rgb:185,198,214;
+    --mesh-on-primary:#15171a;
+    --mesh-soft:#2e343b;
+    --mesh-hover:#404750;
+    --mesh-brand:#39414b;
+    --mesh-brand-deep:#252b33;
+    --mesh-chat-stripe:#2c3137;
+    --mesh-pulse-soft:#30363d;
+    --mesh-pulse-peak:#535c68;
+    --mesh-pulse-mid:#404750;
+}
+
+/* ---- Reset ------------------------------------------------------------- */
+
+*,*::before,*::after { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+body {
+    margin:0; min-height:100dvh; display:flex; flex-direction:column;
+    background:var(--mesh-page); color:var(--mesh-text);
+    font:14px/1.5 var(--mesh-font); font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,h5,h6 { margin:0 0 .5rem; font-weight:650; line-height:1.25; }
+h1 { font-size:22px; } h2 { font-size:17px; } h3 { font-size:15px; } h4,h5,h6 { font-size:14px; }
+p,ul,ol,dl,pre,figure { margin:0 0 1rem; }
+ul,ol { padding-left:1.5rem; }
+small { font-size:.875em; }
+a { color:var(--mesh-primary); text-decoration:none; }
+a:hover { color:var(--mesh-primary-dark); text-decoration:underline; }
+img,svg,video,canvas { vertical-align:middle; }
+img { max-width:100%; }
+table { border-collapse:collapse; }
+th { text-align:inherit; }
+button,input,select,textarea { margin:0; font:inherit; color:inherit; }
+button,select { text-transform:none; }
+button:not(:disabled),[type="button"]:not(:disabled),[type="submit"]:not(:disabled) { cursor:pointer; }
+input[type="checkbox"],input[type="radio"] { accent-color:var(--mesh-primary); }
+code,kbd,pre,samp { font-family:var(--mesh-mono); font-size:.92em; }
+hr { margin:1rem 0; border:0; border-top:1px solid var(--mesh-border); }
+[hidden] { display:none !important; }
+:focus-visible { outline:2px solid var(--mesh-primary); outline-offset:2px; }
+.visually-hidden { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; } }
+/* While the page loads (theme.js), nothing animates. */
+.mesh-preload *,.mesh-preload *::before,.mesh-preload *::after { transition:none !important; }
+
+/* ---- Header ------------------------------------------------------------ */
+
+.mesh-header { position:sticky; top:0; z-index:1100; background:var(--mesh-surface); border-bottom:1px solid var(--mesh-border); transition:transform .2s ease; }
+.mesh-header.is-hidden { transform:translateY(-100%); }
+@media(prefers-reduced-motion:reduce) { .mesh-header { transition:none; } }
+.mesh-header-inner { padding:0 16px; min-height:52px; display:flex; align-items:center; gap:24px; }
+.mesh-brand { display:flex; align-items:center; gap:10px; min-width:0; flex-shrink:0; color:var(--mesh-text); text-decoration:none; }
+.mesh-brand:hover { color:var(--mesh-text); text-decoration:none; }
+.mesh-logo { width:30px; height:30px; flex-shrink:0; color:var(--mesh-primary); }
+.mesh-brand-text { display:flex; flex-direction:column; min-width:0; line-height:1.15; }
+.mesh-brand-title { font-size:15px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mesh-brand-product { font-size:11.5px; color:var(--mesh-muted); }
+#site-menu { display:flex; align-items:center; gap:2px; flex:1 1 auto; min-width:0; }
+.mesh-nav-items { display:flex; align-items:center; gap:2px; min-width:0; overflow:hidden; }
+#site-menu a,.mesh-more-button { display:inline-flex; align-items:center; gap:4px; height:var(--mesh-control); padding:0 12px; border:0; border-radius:var(--mesh-radius-sm); background:transparent; color:var(--mesh-nav-text); font-size:14px; white-space:nowrap; text-decoration:none; }
+#site-menu a:hover,.mesh-more-button:hover { background:var(--mesh-surface-2); color:var(--mesh-text); text-decoration:none; }
+#site-menu a.active,.mesh-more-button.active { background:var(--mesh-soft); color:var(--mesh-primary); font-weight:600; }
+.mesh-more { position:relative; flex-shrink:0; }
+.mesh-more-button { padding:0 10px 0 12px; }
+.mesh-more-button svg { width:16px; height:16px; }
+.mesh-more-button[aria-expanded="true"] { background:var(--mesh-surface-2); color:var(--mesh-text); }
+.mesh-more-menu { position:absolute; top:calc(100% + 8px); right:0; min-width:240px; padding:6px; display:flex; flex-direction:column; gap:2px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow); }
+#site-menu .mesh-more-menu a { justify-content:space-between; height:40px; color:var(--mesh-text); }
+.mesh-more-separator { height:1px; margin:4px 6px; background:var(--mesh-border-soft); }
+.mesh-nav-external { margin-left:4px; font-size:12px; color:var(--mesh-muted); }
+.mesh-nav-section,.mesh-nav-icon { display:none; }
+.mesh-header-actions { display:flex; align-items:center; gap:8px; margin-left:auto; flex-shrink:0; }
+.mesh-icon-button { display:inline-flex; align-items:center; justify-content:center; width:var(--mesh-control); height:var(--mesh-control); padding:0; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-sm); background:transparent; color:var(--mesh-nav-text); }
+.mesh-icon-button:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
+.mesh-icon-button svg { width:18px; height:18px; }
+.mesh-menu-toggle { display:none; }
+@media(max-width:860px) {
+    .mesh-header-inner { gap:8px; padding:0 8px 0 14px; }
+    .mesh-brand { flex:1 1 auto; }
+    .mesh-menu-toggle { display:inline-flex; width:44px; height:44px; border:0; }
+    .mesh-menu-toggle[aria-expanded="true"] { background:var(--mesh-soft); color:var(--mesh-primary); }
+    .mesh-header-actions { gap:4px; }
+    .mesh-header-actions .mesh-icon-button:not(.mesh-menu-toggle) { width:44px; height:44px; border:0; }
+    #site-menu { display:none; position:absolute; top:100%; left:0; right:0; max-height:calc(100dvh - 52px); overflow:auto; padding:8px; background:var(--mesh-surface); border-bottom:1px solid var(--mesh-border); box-shadow:var(--mesh-shadow); }
+    #site-menu.is-open { display:block; }
+    .mesh-nav-items { flex-direction:column; align-items:stretch; overflow:visible; }
+    .mesh-nav-section { display:block; padding:12px 12px 4px; font-size:11.5px; font-weight:650; letter-spacing:.05em; text-transform:uppercase; color:var(--mesh-muted); }
+    #site-menu .mesh-nav-items a { gap:12px; height:48px; padding:0 12px; border-radius:var(--mesh-radius); color:var(--mesh-text); font-size:15px; }
+    #site-menu .mesh-nav-items a.active { color:var(--mesh-primary); }
+    .mesh-nav-icon { display:block; flex-shrink:0; width:20px; height:20px; color:var(--mesh-muted); }
+    #site-menu a.active .mesh-nav-icon { color:var(--mesh-primary); }
+    .mesh-nav-items .mesh-nav-external { margin-left:auto; }
+}
+
+/* ---- Announcement, content and footer ----------------------------------- */
+
+.mesh-announcement { background:var(--mesh-soft); border-bottom:1px solid var(--mesh-border); font-size:14px; }
+.mesh-announcement-inner { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 16px; }
+.mesh-announcement-inner > svg { flex-shrink:0; width:18px; height:18px; color:var(--mesh-primary); }
+.mesh-announcement-inner p { flex:1; margin:0; overflow-wrap:anywhere; }
+#site-announcement-close { width:32px; height:32px; border:0; color:var(--mesh-muted); }
+.mesh-content { flex:1 0 auto; width:100%; max-width:1600px; margin:0 auto; padding:20px 28px; }
+.mesh-footer { border-top:1px solid var(--mesh-border); background:var(--mesh-surface); color:var(--mesh-muted); font-size:12.5px; }
+.mesh-footer-inner { padding:14px 16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 16px; }
+.mesh-footer-tagline:empty,.mesh-footer-attribution:empty { display:none; }
+.mesh-footer-project { display:inline-flex; align-items:center; gap:14px; margin-left:auto; white-space:nowrap; }
+.mesh-footer-project a,.mesh-footer-about { display:inline-flex; align-items:center; gap:6px; padding:0; border:0; background:none; color:var(--mesh-muted); font-size:inherit; text-decoration:none; }
+.mesh-footer-project a:hover,.mesh-footer-about:hover { color:var(--mesh-primary); text-decoration:none; }
+.mesh-footer-project svg { width:15px; height:15px; }
+@media(max-width:700px) {
+    .mesh-announcement-inner { padding-left:14px; }
+    .mesh-content { padding:16px 14px; }
+    .mesh-footer-inner { flex-direction:column; text-align:center; padding:16px 14px; }
+    .mesh-footer-project { margin-left:0; }
+}
+
+/* ---- Controls ---------------------------------------------------------- */
+
+.mesh-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:var(--mesh-control); padding:0 14px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); color:var(--mesh-text); font-size:13.5px; font-weight:500; white-space:nowrap; text-decoration:none; }
+.mesh-button:hover { background:var(--mesh-surface-2); color:var(--mesh-text); text-decoration:none; }
+.mesh-button.is-primary { border-color:var(--mesh-primary); background:var(--mesh-primary); color:var(--mesh-on-primary); font-weight:600; }
+.mesh-button.is-primary:hover { border-color:var(--mesh-primary-dark); background:var(--mesh-primary-dark); color:var(--mesh-on-primary); }
+.mesh-button.is-ghost { border-color:transparent; background:transparent; color:var(--mesh-primary); font-weight:600; }
+.mesh-button.is-ghost:hover { background:var(--mesh-soft); }
+.mesh-button svg { flex-shrink:0; width:16px; height:16px; }
+/* A node's short name, as a chip; all as wide as four letters at least, so that
+   a column of them lines up, with shorter names (or an emoji) in the middle. */
+.node-short { display:inline-block; min-width:calc(3.4em + 14px); padding:2px 7px; border-radius:var(--mesh-radius-xs); background:var(--mesh-soft); color:var(--mesh-primary); font-size:12px; font-weight:600; text-align:center; white-space:nowrap; }
+/* Chart tooltips: their card is set in theme.js; inside, meshTip's pieces. */
+.mesh-chart-tip { font-variant-numeric:tabular-nums; }
+.mesh-tip-title { display:flex; align-items:baseline; gap:16px; font-weight:600; margin-bottom:4px; }
+.mesh-tip-aside { margin-left:auto; color:var(--mesh-muted); font-weight:400; }
+.mesh-tip-row { display:flex; align-items:center; gap:4px; }
+.mesh-tip-label { flex:1; margin-right:16px; color:var(--mesh-muted); }
+.mesh-tip-note { margin-top:6px; padding-top:6px; border-top:1px solid var(--mesh-border); color:var(--mesh-muted); font-size:11px; }
+/* A button that shows its words, or on phones only its icon; the words stay for screen readers. */
+.mesh-button.is-icon-mobile svg { display:none; }
+/* A link out of the page says so with an arrow after its words, or its icon. */
+.mesh-go { margin-left:.25em; }
+.mesh-button .mesh-go { margin-left:-4px; }
+/* A link back says so with an arrow before its words. */
+.mesh-button .mesh-back { margin-right:-4px; }
+@media(max-width:700px) {
+    .mesh-button.is-icon-mobile { position:relative; width:var(--mesh-control); padding:0; }
+    .mesh-button.is-icon-mobile .mesh-go { position:absolute; top:2px; right:4px; margin:0; font-size:10px; line-height:1; }
+    .mesh-button.is-icon-mobile svg { display:block; }
+    .mesh-button.is-icon-mobile .mesh-button-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
+.mesh-input,.mesh-select { height:var(--mesh-control); padding:0 10px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); color:var(--mesh-text); font-size:13.5px; }
+.mesh-input::placeholder { color:var(--mesh-muted); }
+.mesh-chip { display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 12px 0 10px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-pill); background:var(--mesh-surface); font-size:13px; font-weight:500; white-space:nowrap; cursor:pointer; user-select:none; }
+.mesh-chip:has(input:checked) { background:var(--mesh-soft); border-color:var(--mesh-hover); }
+.mesh-chip input { margin:0; }
+.mesh-dot { flex-shrink:0; width:8px; height:8px; border-radius:50%; background:var(--dot-color,var(--mesh-muted)); box-shadow:inset 0 0 0 1px rgba(0,0,0,.18); }
+.mesh-tag { display:inline-flex; align-items:center; gap:7px; height:24px; padding:0 9px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-xs); font-size:12px; font-weight:500; white-space:nowrap; }
+.mesh-label { font-size:11.5px; font-weight:650; letter-spacing:.05em; text-transform:uppercase; color:var(--mesh-muted); }
+@media(pointer:coarse) { :root { --mesh-control:44px; } .mesh-chip { height:40px; border-radius:var(--mesh-radius-pill); } }
+
+/* Live feed status: green live, grey paused, amber stale, red offline. */
+.live-status { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--mesh-muted); }
+.live-status::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--mesh-live); }
+.live-status[data-state="paused"]::before { background:var(--mesh-muted); }
+.live-status[data-state="loading"]::before { width:10px; height:10px; background:none; border:2px solid currentColor; border-right-color:transparent; animation:mesh-spin .8s linear infinite; }
+.live-status[data-state="stale"]::before { background:#d99a00; }
+.live-status[data-state="offline"] { color:var(--mesh-danger); font-weight:600; }
+.live-status[data-state="offline"]::before { background:#dc3545; }
+
+/* Shared loading spinner: .is-loading on placeholder text, aria-busy="true" on status chips. */
+@keyframes mesh-spin { to { transform:rotate(360deg); } }
+:is(.is-loading,[aria-busy="true"])::before { content:""; display:inline-block; flex-shrink:0; width:.95em; height:.95em; margin-right:.5em; vertical-align:-.15em; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; opacity:.8; animation:mesh-spin .8s linear infinite; }
+@media(prefers-reduced-motion:reduce) { :is(.is-loading,[aria-busy="true"])::before { animation-duration:2.4s; } }
+
+/* ---- Figures -----------------------------------------------------------
+   A row of four figures, each an icon, its value, its name and a caption;
+   two by two where four do not fit. Each figure, by its own width, folds
+   its icon beside its name when it has little room. */
+
+.mesh-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); overflow:hidden; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
+.mesh-metric { container-type:inline-size; min-width:0; padding:12px 18px; border-right:1px solid var(--mesh-border-soft); }
+.mesh-metric:last-child { border-right:0; }
+.mesh-metric-in { display:grid; grid-template-columns:40px minmax(0,1fr); grid-template-areas:"icon value" "icon name" "icon caption"; column-gap:14px; align-items:center; line-height:1.2; }
+.mesh-metric-icon { grid-area:icon; display:flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:var(--mesh-radius); background:var(--mesh-soft); color:var(--mesh-primary); }
+.mesh-metric-icon svg { width:22px; height:22px; }
+.mesh-metric-in strong { grid-area:value; font-family:var(--mesh-figure-font); font-size:24px; font-weight:650; color:var(--mesh-text); }
+.mesh-metric-name { grid-area:name; min-width:0; font-size:12.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mesh-metric-in small { grid-area:caption; min-width:0; font-size:11.5px; color:var(--mesh-muted); }
+/* Little room: a small icon beside the name, then the value and the caption. */
+@container (max-width:210px) {
+    .mesh-metric-in { grid-template-columns:22px minmax(0,1fr); grid-template-areas:"icon name" "value value" "caption caption"; column-gap:8px; row-gap:2px; }
+    .mesh-metric-icon { width:22px; height:22px; border-radius:var(--mesh-radius-xs); }
+    .mesh-metric-icon svg { width:14px; height:14px; }
+}
+/* The figures two by two where four in a row do not fit. */
+@media(max-width:919px) {
+    .mesh-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .mesh-metric { padding:12px 14px; border-bottom:1px solid var(--mesh-border-soft); }
+    .mesh-metric:nth-child(2n) { border-right:0; }
+    .mesh-metric:nth-child(n+3) { border-bottom:0; }
+}
+@media(max-width:560px) {
+    /* Phones: the short figure, icon beside value and name, with no caption. */
+    .mesh-metric { padding:12px; }
+    .mesh-metric-in { grid-template-columns:32px minmax(0,1fr); grid-template-areas:"icon value" "icon name"; column-gap:10px; row-gap:0; }
+    .mesh-metric-icon { width:32px; height:32px; border-radius:var(--mesh-radius-sm); }
+    .mesh-metric-icon svg { width:18px; height:18px; }
+    .mesh-metric-in strong { font-size:20px; }
+    .mesh-metric-in small { display:none; }
+}
+
+/* ---- Packets -----------------------------------------------------------
+   What every table of packets shares, Home's and the data pages': the port's
+   tag, the arrow that opens a packet's payload, the payload, and the cue a new
+   packet gets. */
+
+:is(.port-tag,.mesh-traffic-type) { display:inline-flex; align-items:center; gap:7px; height:24px; padding:0 9px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-xs); font-size:12px; font-weight:500; white-space:nowrap; vertical-align:middle; }
+:is(.port-tag,.mesh-traffic-type)::before { content:""; flex-shrink:0; width:8px; height:8px; border-radius:50%; background:var(--port-color,#6c757d); box-shadow:inset 0 0 0 1px rgba(0,0,0,.18); }
+.packet-toggle { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin-right:6px; padding:0; border:0; border-radius:var(--mesh-radius-xs); background:transparent; color:var(--mesh-muted); vertical-align:middle; }
+.packet-toggle:hover { background:var(--mesh-soft); color:var(--mesh-primary); }
+.packet-toggle .ti { transition:transform .15s ease; }
+.packet-toggle[aria-expanded="true"] .ti { transform:rotate(90deg); }
+.payload-cell { font:12px/1.7 var(--mesh-mono); white-space:pre-wrap; overflow-wrap:anywhere; background:var(--mesh-surface-2); }
+.to-mqtt { color:var(--mesh-muted); }
+.inline-link { margin-left:6px; color:var(--mesh-primary); }
+.inline-link:hover { text-decoration:none; }
+.packet-arrival-glow > td { animation:packet-arrival-beat 1s ease-in-out 1; animation-delay:var(--packet-glow-delay,0ms); }
+@keyframes packet-arrival-beat { 45% { background-color:var(--mesh-pulse-peak); } 75% { background-color:var(--mesh-pulse-mid); } }
+@media(prefers-reduced-motion:reduce) { .packet-arrival-glow > td { animation:none; background:var(--mesh-soft); } }
+
+/* ---- Maps ---------------------------------------------------------------
+   Every Leaflet map: the page's font, its PNG tiles darkened when the maps'
+   theme (the page's unless chosen apart) is dark and greyed in black and
+   white, and in the dark theme its controls on the theme's surfaces. Vector
+   maps (.leaflet-gl-layer) have styles of their own for both. */
+
+[data-map-theme="dark"] .leaflet-tile-pane > .leaflet-layer { filter:invert(1) hue-rotate(180deg) brightness(.85) saturate(.75); }
+[data-map-colors="gray"] .leaflet-tile-pane > .leaflet-layer { filter:grayscale(1); }
+[data-map-theme="dark"][data-map-colors="gray"] .leaflet-tile-pane > .leaflet-layer { filter:grayscale(1) invert(1) brightness(.85); }
+.leaflet-container { font:inherit; background:var(--mesh-surface-2); }
+/* Popups as the house's cards; a node's (node-popup.js) as the map page's node
+   card: its short name, its long name, its id, its facts. */
+.leaflet-popup-content-wrapper { border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-float); }
+.leaflet-popup-tip { box-shadow:none; }
+.leaflet-container a.node-popup-short,.node-popup-short { display:inline-block; color:var(--mesh-primary); font-size:14px; font-weight:650; }
+.node-popup { min-width:240px; font-size:12.5px; }
+.node-popup-name { margin:6px 0 2px; font-size:15px; font-weight:650; overflow-wrap:anywhere; }
+.node-popup-meta { margin:2px 0 10px; color:var(--mesh-muted); font-size:12px; overflow-wrap:anywhere; }
+.node-popup-facts { display:grid; grid-template-columns:72px minmax(0,1fr); gap:5px; margin:0; }
+.node-popup-facts dt { color:var(--mesh-muted); font-weight:500; }
+.node-popup-facts dd { margin:0; overflow-wrap:anywhere; }
+/* Figures in a row, each its label over its value. */
+.node-popup-figures { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:10px; margin:10px 0 0; padding-top:10px; border-top:1px solid var(--mesh-border-soft); }
+.node-popup-figures dt { color:var(--mesh-muted); font-size:11px; font-weight:500; }
+.node-popup-figures dd { margin:2px 0 0; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+/* Every map credits its tiles small in its corner, without Leaflet's own
+   credit, which is not a licence's (the map page clears it by script too). */
+.leaflet-container .leaflet-control-attribution { padding:1px 6px; border-top-left-radius:6px; background:color-mix(in srgb, var(--mesh-surface) 85%, transparent); color:var(--mesh-muted); font-size:11px; }
+.leaflet-container .leaflet-control-attribution a { color:inherit; }
+/* Map buttons (zoom and the like) are links to Leaflet; not underlined. */
+.leaflet-bar a:hover { text-decoration:none; }
+.leaflet-control-attribution > a[href*="leafletjs.com"],.leaflet-control-attribution > a[href*="leafletjs.com"] + span { display:none; }
+[data-theme="dark"] :is(.leaflet-bar a,.leaflet-control-layers,.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip,.leaflet-control-attribution,.leaflet-control-scale-line) { background:var(--mesh-surface); color:var(--mesh-text); border-color:var(--mesh-border); }
+[data-theme="dark"] .leaflet-bar a:hover { background:var(--mesh-surface-2); }
+
+/* ---- Card tables -------------------------------------------------------
+   A table marked .card-table turns into cards (.is-cards, set by base.html)
+   under the width in its data-cards-below attribute, 700px by default. The
+   cards flow in a grid: one column on phones, two or three a little wider. */
+
+.card-table.is-cards { display:block; min-width:0; }
+.card-table.is-cards thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.card-table.is-cards tbody { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr)); gap:10px; }
+.card-table.is-cards tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px; padding:12px 14px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
+.card-table.is-cards tbody td { display:block; height:auto; min-width:0; padding:0; border:0; background:none; overflow-wrap:anywhere; }
+.card-table.is-cards tbody td[colspan] { grid-column:1 / -1; }
+/* A row of one cell across the table (loading, nothing found) is a plain card
+   as wide as the list, whatever its columns of cards, without the cards' grid,
+   whose empty rows would leave room under it. A packet's payload, shown only
+   when unfolded, is not one of them. */
+.card-table.is-cards tbody tr:not(.payload-row):has(> td[colspan]:only-child) { display:block; grid-column:1 / -1; }
+.card-table.is-cards tr[hidden] { display:none; }
+/* Packets: port and time / sender → recipient / channel or size and packet id. */
+.card-table.is-cards tr:is(.packet-row,.mesh-traffic-row) { grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto; grid-template-areas:"port port time" "from to to" "meta meta id"; }
+.card-table.is-cards .c-port { grid-area:port; }
+.card-table.is-cards .c-time { grid-area:time; text-align:right; white-space:nowrap; font-size:12px; color:var(--mesh-muted); }
+.card-table.is-cards .c-from { grid-area:from; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card-table.is-cards .c-to { grid-area:to; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card-table.is-cards .c-to::before { content:" → "; color:var(--mesh-muted); }
+.card-table.is-cards :is(.c-channel,.c-size) { grid-area:meta; font-size:12px; color:var(--mesh-muted); }
+.card-table.is-cards .c-id { grid-area:id; display:flex; align-items:center; justify-content:flex-end; gap:2px; white-space:nowrap; font-size:12px; }
+/* As cards, the arrow that opens the payload follows the id and points down,
+   to where the payload opens; up once it is open. */
+.card-table.is-cards .c-id .packet-toggle { order:2; margin:0 -6px 0 0; }
+.card-table.is-cards .packet-toggle .ti { transform:rotate(90deg); }
+.card-table.is-cards .packet-toggle[aria-expanded="true"] .ti { transform:rotate(-90deg); }
+/* The port's tag and the icons after it stay on one line. */
+.card-table.is-cards .c-port { display:flex; align-items:center; gap:2px; min-width:0; white-space:nowrap; }
+/* An open packet takes the whole row, and its payload joins the card from below. */
+.card-table.is-cards tr.payload-row { display:none; grid-column:1 / -1; padding:0; overflow:hidden; }
+.packet-table.card-table.is-cards tr.expanded + .payload-row { display:block; }
+.card-table.is-cards tr.mesh-traffic-payload { display:block; grid-column:1 / -1; padding:0; overflow:hidden; }
+.card-table.is-cards :is(.payload-cell,tr.mesh-traffic-payload td) { padding:12px 14px; }
+.card-table.is-cards tr:is(.packet-row.expanded,.mesh-traffic-row:has(+ .mesh-traffic-payload:not([hidden]))) { grid-column:1 / -1; border-bottom-left-radius:0; border-bottom-right-radius:0; }
+.card-table.is-cards tr:is(.payload-row,.mesh-traffic-payload) { margin-top:-11px; border-top:0; border-top-left-radius:0; border-top-right-radius:0; background:var(--mesh-surface-2); }
+/* As cards, a new packet's cue tints the whole card instead of each cell. */
+.card-table.is-cards tr.packet-arrival-glow > td { animation:none; box-shadow:none; background:none; }
+.card-table.is-cards tr.packet-arrival-glow { animation:packet-arrival-beat-card 1s ease-in-out 1; animation-delay:var(--packet-glow-delay,0ms); box-shadow:inset 4px 0 0 var(--mesh-primary); }
+@keyframes packet-arrival-beat-card { 0%,100% { background-color:var(--mesh-surface); } 45% { background-color:var(--mesh-pulse-peak); } 75% { background-color:var(--mesh-pulse-mid); } }
+@media(prefers-reduced-motion:reduce) { .card-table.is-cards tr.packet-arrival-glow { animation:none; background:var(--mesh-soft); } }
+
+/* ---- Dialogs ----------------------------------------------------------- */
+
+.mesh-dialog { width:min(640px, calc(100vw - 32px)); max-height:min(80vh, 720px); padding:0; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-lg); background:var(--mesh-surface); color:var(--mesh-text); box-shadow:var(--mesh-shadow); }
+.mesh-dialog::backdrop { background:var(--mesh-scrim); }
+.mesh-dialog[open] { display:flex; flex-direction:column; }
+.mesh-dialog-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 14px 12px 22px; border-bottom:1px solid var(--mesh-border); }
+.mesh-dialog-header h2 { margin:0; font-size:17px; }
+.mesh-dialog-close { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:0; border-radius:var(--mesh-radius-sm); background:transparent; color:var(--mesh-muted); }
+.mesh-dialog-close:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
+.mesh-dialog-close svg { width:18px; height:18px; }
+.mesh-dialog-body { overflow:auto; padding:18px 22px 22px; }
+
+/* About. */
+.mesh-about { width:min(460px, calc(100vw - 32px)); }
+.mesh-about .mesh-dialog-close { position:absolute; top:10px; right:10px; }
+.mesh-about-body { overflow:auto; padding:30px 28px 24px; text-align:center; line-height:1.55; }
+.mesh-about-body > .mesh-logo { display:block; width:64px; height:64px; margin:0 auto 12px; }
+.mesh-about-body h2 { margin:0; font-size:22px; }
+.mesh-about-body p { margin:0 0 14px; }
+.mesh-about-version { margin-bottom:16px !important; color:var(--mesh-muted); font-size:13px; }
+.mesh-about-links { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0 0 18px; }
+.mesh-about-links a { justify-content:center; }
+/* Three links (no Planet's): the website alone on the first line, the other two under it. */
+.mesh-about-links.is-three a:first-child { grid-column:1 / -1; }
+.mesh-about-links svg { color:var(--mesh-primary); }
+.mesh-about-small { margin-bottom:6px !important; color:var(--mesh-muted); font-size:12.5px; text-wrap:balance; }
+.mesh-about-small a { color:var(--mesh-muted); }
+.mesh-about-heart { color:#d93848; }
+.mesh-about-name { white-space:nowrap; }
+.mesh-about-flag { display:inline; height:.95em; width:auto; vertical-align:-.12em; border-radius:1.5px; }
+@media(max-width:420px) { .mesh-about-links { grid-template-columns:1fr; } }
+
+/* An expanded chart (chart-modal.html, chart-kit.js): its title, its card's selects
+   and a close, over the chart filling the rest. */
+.chart-modal { display:none; position:fixed; inset:0; z-index:2000; align-items:center; justify-content:center; padding:16px; background:var(--mesh-scrim); }
+.chart-modal-box { display:flex; flex-direction:column; width:min(1200px, 100%); height:min(85dvh, 820px); background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-lg); box-shadow:var(--mesh-shadow); overflow:hidden; }
+.chart-modal-head { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:10px 10px 10px 20px; border-bottom:1px solid var(--mesh-border); }
+.chart-modal-head h2 { flex:1 1 auto; min-width:0; margin:0; font-size:16px; }
+.chart-modal-controls { display:flex; align-items:center; gap:8px; }
+.chart-modal-controls:empty { display:none; }
+#modalChart { flex:1; min-height:0; margin:12px; }
+@media(max-width:700px) { .chart-modal { padding:8px; } .chart-modal-box { height:90dvh; } .chart-modal-head { padding-left:14px; } }
+
+/* Preferences. */
+/* As tall as the window allows: it scrolls only where it must. */
+.mesh-prefs { width:min(440px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); }
+.mesh-prefs fieldset { margin:0 0 20px; padding:0; border:0; min-width:0; }
+.mesh-prefs fieldset:last-child { margin-bottom:0; }
+.mesh-prefs legend { margin-bottom:8px; padding:0; font-size:13px; font-weight:600; }
+/* Segmented choice: a pill slides under the chosen option. --n is the number of
+   options, set where it is used; --i, which one is chosen, follows the radios. */
+.mesh-segmented { --n:2; --i:0; position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; padding:4px; border-radius:var(--mesh-radius); background:var(--mesh-surface-2); border:1px solid var(--mesh-border); }
+.mesh-segmented::before { content:""; position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n)); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); box-shadow:var(--mesh-shadow-thumb); transform:translateX(calc(var(--i) * (100% + 4px))); transition:transform .25s cubic-bezier(.3,.7,.4,1); }
+.mesh-segmented:has(> label:nth-of-type(2) input:checked) { --i:1; }
+.mesh-segmented:has(> label:nth-of-type(3) input:checked) { --i:2; }
+.mesh-segmented:has(> label:nth-of-type(4) input:checked) { --i:3; }
+.mesh-segmented:has(> label:nth-of-type(5) input:checked) { --i:4; }
+.mesh-segmented:has(> label:nth-of-type(6) input:checked) { --i:5; }
+.mesh-segmented:not(:has(input:checked))::before { opacity:0; }
+.mesh-segmented label { position:relative; display:flex; align-items:center; justify-content:center; gap:8px; height:36px; border-radius:var(--mesh-radius-sm); color:var(--mesh-nav-text); font-size:13.5px; cursor:pointer; transition:color .2s ease; }
+.mesh-segmented label:has(input:checked) { color:var(--mesh-text); font-weight:600; }
+@media(prefers-reduced-motion:reduce) { .mesh-segmented::before { transition:none; } }
+
+/* While the theme or the colour changes, everything fades into the new one. */
+.mesh-theme-changing,.mesh-theme-changing *,.mesh-theme-changing *::before,.mesh-theme-changing *::after {
+    transition:background-color .3s ease,border-color .3s ease,color .3s ease,fill .3s ease,stroke .3s ease,box-shadow .3s ease,transform .25s cubic-bezier(.3,.7,.4,1) !important;
+}
+@media(prefers-reduced-motion:reduce) { .mesh-theme-changing,.mesh-theme-changing * { transition:none !important; } }
+.mesh-segmented label:has(input:focus-visible) { outline:2px solid var(--mesh-primary); outline-offset:1px; }
+.mesh-segmented input { position:absolute; opacity:0; pointer-events:none; }
+.mesh-segmented svg { width:16px; height:16px; }
+.mesh-swatch { width:16px; height:16px; border-radius:50%; background:var(--swatch); box-shadow:inset 0 0 0 1px rgba(0,0,0,.15); }
+/* Colours only as swatches, a bit bigger, their names in a tooltip; in the dark
+   theme, each in its dark shade, and the chosen one ringed. */
+.mesh-swatches .mesh-swatch { width:20px; height:20px; transition:box-shadow .2s ease; }
+[data-theme="dark"] .mesh-swatch { background:var(--swatch-dark, var(--swatch)); }
+.mesh-swatches label:has(input:checked) .mesh-swatch { box-shadow:0 0 0 2px var(--mesh-surface), 0 0 0 4px var(--swatch); }
+[data-theme="dark"] .mesh-swatches label:has(input:checked) .mesh-swatch { box-shadow:0 0 0 2px var(--mesh-surface), 0 0 0 4px var(--swatch-dark, var(--swatch)); }
+/* On a phone the options keep to one line. */
+@media(max-width:420px) { .mesh-segmented label { gap:6px; font-size:12.5px; white-space:nowrap; } }
+.mesh-prefs .mesh-select { width:100%; }
+.mesh-prefs-note { margin:8px 0 0; font-size:12.5px; color:var(--mesh-muted); }
+
+/* ---- Technical style ----------------------------------------------------
+   data-style="technical": the same pages as a tool's, square, flat and dense,
+   with figures, ids and times in a monospaced face. Only tokens and type
+   change here, never what a page shows. */
+
+:root[data-style="technical"] {
+    --mesh-mono:"JetBrains Mono Variable",ui-monospace,"SFMono-Regular",Consolas,monospace;
+    --mesh-figure-font:var(--mesh-mono);
+    --mesh-radius:2px;
+    --mesh-radius-sm:2px;
+    --mesh-radius-xs:2px;
+    --mesh-radius-lg:3px;
+    --mesh-radius-pill:2px;
+    --mesh-row:30px;
+    --mesh-cell-y:2px;
+    --mesh-cell-x:12px;
+    --mesh-shadow:0 8px 24px rgba(16,25,37,.18);
+    --mesh-shadow-card:none;
+    --mesh-shadow-float:0 1px 4px rgba(16,25,37,.16);
+    --mesh-shadow-thumb:none;
+}
+:root[data-style="technical"][data-theme="dark"] { --mesh-shadow:0 8px 24px rgba(0,0,0,.5); }
+/* The current page underlined in the bar, as a tab, rather than in a pill. */
+@media(min-width:861px) {
+    [data-style="technical"] :is(#site-menu a:not(.mesh-more-menu a),.mesh-more-button) { height:52px; border-radius:0; }
+    [data-style="technical"] :is(#site-menu a:not(.mesh-more-menu a),.mesh-more-button).active { background:none; box-shadow:inset 0 -2px 0 var(--mesh-primary); }
+}
+/* Figures: no icons; a small label over the value, in mono. */
+[data-style="technical"] .mesh-metric-icon { display:none; }
+[data-style="technical"] .mesh-metric-in { grid-template-columns:minmax(0,1fr); grid-template-areas:"name" "value" "caption"; row-gap:4px; }
+[data-style="technical"] .mesh-metric-name { font-size:11px; font-weight:500; letter-spacing:.07em; text-transform:uppercase; color:var(--mesh-muted); }
+[data-style="technical"] .mesh-metric-in strong { font-weight:500; letter-spacing:-.02em; }
+/* Ids, short names, times, counts and figures in tables, in mono. */
+[data-style="technical"] :is(.node-short,.c-time,.chat-time,.c-id,.subject-id,.data-count,.mesh-count,td.is-number) { font-family:var(--mesh-mono); font-size:12px; }
+[data-style="technical"] .node-short { min-width:calc(4ch + 4 * .03em + 14px); letter-spacing:.03em; }
+[data-style="technical"] :is(.mesh-count,.data-count) { border-radius:0; }
+/* Map popups: the figures in a row, and the facts that are data, in mono. */
+[data-style="technical"] :is(.node-popup-figures dd,.node-popup-facts dd.is-data) { font-family:var(--mesh-mono); font-size:12px; }
+/* The map's node card: its id, firmware, last seen and position in mono. */
+[data-style="technical"] :is(#inspector-facts dd,#inspector-node-meta span).is-data { font-family:var(--mesh-mono); font-size:12px; }
+[data-style="technical"] .mesh-data-page table th { font-size:11px; letter-spacing:.06em; }
+[data-style="technical"] .mesh-data-page .mesh-content .favorite-star { width:26px; height:26px; }
+/* Tables as tables (not as cards): a darker heading, figures in mono and to the
+   right, short names as stamps in the accent, and on Nodes a last seen that
+   fades with age. */
+[data-style="technical"] :is(.mesh-data-page table,.mesh-traffic-table):not(.is-cards) th { background:var(--mesh-page); }
+[data-style="technical"] :is(
+    .nodes-table :is(.c-lat,.c-lon,.c-alt),
+    .top-table :is(.c-sent,.c-seen,.c-avg),
+    .packet-table :is(.c-size,.c-gw,.c-rssi,.c-snr,.c-hops),
+    .seen-table :is(.c-rssi,.c-snr,.c-hops),
+    .reach-table :is(.c-heard,.c-hops,.c-rel),
+    .net-table .c-num
+):is(td) { font-family:var(--mesh-mono); font-size:12px; }
+[data-style="technical"] table:not(.is-cards) :is(
+    .nodes-table :is(.c-lat,.c-lon,.c-alt),
+    .top-table :is(.c-sent,.c-seen,.c-avg),
+    .packet-table :is(.c-size,.c-gw,.c-rssi,.c-snr,.c-hops),
+    .seen-table :is(.c-rssi,.c-snr,.c-hops),
+    .reach-table :is(.c-heard,.c-hops,.c-rel),
+    .net-table .c-num
+), [data-style="technical"] table:not(.is-cards) th.is-number { text-align:right; }
+/* Short names as stamps: in the node's own colours (meshNodeStyle in theme.js),
+   as the Meshtastic apps show them, but within a band of lightness and with
+   the loudest toned down, so that each keeps its hue and how light it is
+   beside the others, under black or white text by its new lightness; with a
+   faint edge for those close to the page's, and in the accent where there is
+   no node. The soft style keeps them in the accent's soft tint, whose calm a
+   column of colours would break. */
+[data-style="technical"] .node-short { border-radius:0; background:var(--mesh-primary); color:var(--mesh-on-primary); }
+[data-style="technical"] .node-short[style*="--node-bg"] { background:var(--node-bg); color:var(--node-fg); box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+[data-style="technical"][data-theme="dark"] .node-short[style*="--node-bg"] { box-shadow:inset 0 0 0 1px rgba(255,255,255,.14); }
+@supports (color:oklch(from red l c h)) {
+    [data-style="technical"] .node-short[style*="--node-bg"] { background:oklch(from var(--node-bg) clamp(.45, l, .85) min(c, .16) h); color:oklch(from var(--node-bg) clamp(0, (.66 - clamp(.45, l, .85)) * 1000, 1) 0 0); }
+    [data-style="technical"][data-theme="dark"] .node-short[style*="--node-bg"] { background:oklch(from var(--node-bg) clamp(.38, l, .78) min(c, .14) h); color:oklch(from var(--node-bg) clamp(0, (.62 - clamp(.38, l, .78)) * 1000, 1) 0 0); }
+}
+/* Home's list of nodes: the short name under each, plain text in the soft
+   style, the same stamp here. */
+[data-style="technical"] .mesh-node-short { display:inline-block; min-width:calc(4ch + 4 * .03em + 12px); margin-right:2px; padding:0 6px; font-family:var(--mesh-mono); font-size:11.5px; font-weight:600; letter-spacing:.03em; line-height:18px; text-align:center; background:var(--node-bg); color:var(--node-fg); box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+[data-style="technical"][data-theme="dark"] .mesh-node-short { box-shadow:inset 0 0 0 1px rgba(255,255,255,.14); }
+@supports (color:oklch(from red l c h)) {
+    [data-style="technical"] .mesh-node-short { background:oklch(from var(--node-bg) clamp(.45, l, .85) min(c, .16) h); color:oklch(from var(--node-bg) clamp(0, (.66 - clamp(.45, l, .85)) * 1000, 1) 0 0); }
+    [data-style="technical"][data-theme="dark"] .mesh-node-short { background:oklch(from var(--node-bg) clamp(.38, l, .78) min(c, .14) h); color:oklch(from var(--node-bg) clamp(0, (.62 - clamp(.38, l, .78)) * 1000, 1) 0 0); }
+}
+/* Ports, and the chat's channels, to match: the whole tag in its colour's hue,
+   without the dot, in one range per theme so that all weigh the same: a pale
+   fill under dark text of that hue in the light theme, a deep one under light
+   text in the dark. Where the browser cannot derive colours, the colour itself
+   under white text. */
+[data-style="technical"] :is(.port-tag,.mesh-traffic-type) { --tag:var(--port-color,#6c757d); }
+[data-style="technical"] .chat-channel { --tag:var(--channel-color,#6c757d); }
+[data-style="technical"] :is(.port-tag,.mesh-traffic-type,.chat-channel) { gap:0; border-color:transparent; border-radius:0; background:var(--tag); color:#fff; font-weight:600; }
+@supports (color:oklch(from red l c h)) {
+    [data-style="technical"] :is(.port-tag,.mesh-traffic-type,.chat-channel) { background:oklch(from var(--tag) .9 calc(c * .45) h); color:oklch(from var(--tag) .36 calc(c * .8) h); }
+    [data-style="technical"][data-theme="dark"] :is(.port-tag,.mesh-traffic-type,.chat-channel) { background:oklch(from var(--tag) .4 calc(c * .55) h); color:oklch(from var(--tag) .93 calc(c * .35) h); }
+}
+[data-style="technical"] :is(.port-tag,.mesh-traffic-type,.chat-channel)::before { display:none; }
+[data-style="technical"] .nodes-table .c-seen { font-family:var(--mesh-mono); font-size:12px; }
+[data-style="technical"] .nodes-table tr[data-age="hours"] .c-seen { color:var(--mesh-muted); }
+[data-style="technical"] .nodes-table tr[data-age="days"] .c-seen { color:color-mix(in srgb, var(--mesh-muted) 75%, var(--mesh-surface)); }
+/* Leaflet's own controls, square too. */
+[data-style="technical"] :is(.leaflet-bar,.leaflet-bar a,.leaflet-control-layers) { border-radius:var(--mesh-radius-sm); }

@@ -1,0 +1,154 @@
+{
+  "leaflet": {
+    "version": "1.9.4",
+    "source": "https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz",
+    "archive_sha256": "84c65a256e50657896f54c33bd857b6849ebe94c817803be818bf32a3dde0b77",
+    "files": [
+      "dist/leaflet.js",
+      "dist/leaflet.js.map",
+      "dist/leaflet.css",
+      "dist/images/layers.png",
+      "dist/images/layers-2x.png",
+      "dist/images/marker-icon.png",
+      "dist/images/marker-icon-2x.png",
+      "dist/images/marker-shadow.png",
+      "LICENSE"
+    ]
+  },
+  "leaflet.heat": {
+    "version": "0.2.0",
+    "source": "https://registry.npmjs.org/leaflet.heat/-/leaflet.heat-0.2.0.tgz",
+    "archive_sha256": "6d980bce16b6bbe8e3b124d200dfd12964ff8f6bfff44eb3a47344f97dfc5c7f",
+    "files": [
+      "dist/leaflet-heat.js",
+      "LICENSE"
+    ]
+  },
+  "leaflet-polylinedecorator": {
+    "version": "1.6.0",
+    "source": "https://registry.npmjs.org/leaflet-polylinedecorator/-/leaflet-polylinedecorator-1.6.0.tgz",
+    "archive_sha256": "7d15a32c38cb294d24b932a6487e85e2bb3fd233777793f81754ef2258ef5518",
+    "files": [
+      "dist/leaflet.polylineDecorator.js",
+      "LICENSE"
+    ]
+  },
+  "echarts": {
+    "version": "6.1.0",
+    "source": "https://registry.npmjs.org/echarts/-/echarts-6.1.0.tgz",
+    "archive_sha256": "681aff88cc1038c3fa941a3a53d1b177a52250b05335efc607d6105ae13be481",
+    "files": [
+      "dist/echarts.min.js",
+      "LICENSE",
+      "NOTICE"
+    ]
+  },
+  "qrcodejs": {
+    "version": "1.0.0",
+    "source": "https://registry.npmjs.org/qrcodejs/-/qrcodejs-1.0.0.tgz",
+    "archive_sha256": "0b2132a6debfbcf389dc2601b513788fb1e6ec304c87a37917c9ba6e591502c3",
+    "files": [
+      "qrcode.min.js",
+      "LICENSE"
+    ]
+  },
+  "@fontsource-variable/inter": {
+    "version": "5.3.0",
+    "source": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.0.tgz",
+    "archive_sha256": "d26710dd38e7217484a1d47ee76c024977ec550548876f26d06ed1844af09a14",
+    "files": [
+      "wght.css",
+      "files/inter-cyrillic-ext-wght-normal.woff2",
+      "files/inter-cyrillic-wght-normal.woff2",
+      "files/inter-greek-ext-wght-normal.woff2",
+      "files/inter-greek-wght-normal.woff2",
+      "files/inter-latin-ext-wght-normal.woff2",
+      "files/inter-latin-wght-normal.woff2",
+      "files/inter-vietnamese-wght-normal.woff2",
+      "LICENSE"
+    ]
+  },
+  "@fontsource-variable/jetbrains-mono": {
+    "version": "5.3.0",
+    "source": "https://registry.npmjs.org/@fontsource-variable/jetbrains-mono/-/jetbrains-mono-5.3.0.tgz",
+    "archive_sha256": "996fe6368a480c9ce15d4de22a2682b7c40b403718fee2b15e7272f244fd993f",
+    "files": [
+      "wght.css",
+      "files/jetbrains-mono-cyrillic-ext-wght-normal.woff2",
+      "files/jetbrains-mono-cyrillic-wght-normal.woff2",
+      "files/jetbrains-mono-greek-wght-normal.woff2",
+      "files/jetbrains-mono-latin-ext-wght-normal.woff2",
+      "files/jetbrains-mono-latin-wght-normal.woff2",
+      "files/jetbrains-mono-vietnamese-wght-normal.woff2",
+      "LICENSE"
+    ]
+  },
+  "@tabler/icons": {
+    "version": "3.51.0",
+    "source": "https://registry.npmjs.org/@tabler/icons/-/icons-3.51.0.tgz",
+    "archive_sha256": "b30108713d3fa60aee862c2a133225da8e0f309be0708fe2925763ff810c766c",
+    "files": [
+      "LICENSE",
+      "icons/filled/star.svg",
+      "icons/outline/access-point.svg",
+      "icons/outline/activity.svg",
+      "icons/outline/adjustments-horizontal.svg",
+      "icons/outline/affiliate.svg",
+      "icons/outline/antenna-bars-5.svg",
+      "icons/outline/antenna.svg",
+      "icons/outline/arrow-back-up.svg",
+      "icons/outline/arrow-down.svg",
+      "icons/outline/arrow-up.svg",
+      "icons/outline/arrows-maximize.svg",
+      "icons/outline/battery-2.svg",
+      "icons/outline/bolt.svg",
+      "icons/outline/broadcast.svg",
+      "icons/outline/chart-bar.svg",
+      "icons/outline/chart-line.svg",
+      "icons/outline/check.svg",
+      "icons/outline/chevron-right.svg",
+      "icons/outline/copy.svg",
+      "icons/outline/cpu.svg",
+      "icons/outline/download.svg",
+      "icons/outline/focus-centered.svg",
+      "icons/outline/help-circle.svg",
+      "icons/outline/id.svg",
+      "icons/outline/info-circle.svg",
+      "icons/outline/link.svg",
+      "icons/outline/map-2.svg",
+      "icons/outline/map-pin.svg",
+      "icons/outline/palette.svg",
+      "icons/outline/qrcode.svg",
+      "icons/outline/refresh.svg",
+      "icons/outline/repeat.svg",
+      "icons/outline/route.svg",
+      "icons/outline/sort-ascending.svg",
+      "icons/outline/sort-descending.svg",
+      "icons/outline/star.svg",
+      "icons/outline/temperature.svg",
+      "icons/outline/wifi.svg",
+      "icons/outline/x.svg",
+      "icons/outline/zoom-in.svg"
+    ]
+  },
+  "maplibre-gl": {
+    "version": "6.18.0",
+    "source": "https://registry.npmjs.org/maplibre-gl/-/maplibre-gl-6.18.0.tgz",
+    "archive_sha256": "9486aea5ae37e47b32ce356ad1ff1d1ab3274e908a562cc61e668c3c8cc60243",
+    "files": [
+      "dist/maplibre-gl.mjs",
+      "dist/maplibre-gl-worker.mjs",
+      "dist/maplibre-gl.css",
+      "LICENSE.txt"
+    ]
+  },
+  "@maplibre/maplibre-gl-leaflet": {
+    "version": "0.1.4",
+    "source": "https://registry.npmjs.org/@maplibre/maplibre-gl-leaflet/-/maplibre-gl-leaflet-0.1.4.tgz",
+    "archive_sha256": "5b9a6fef107b387610dc01c76aa469f3a1d9201a138b1cc5357d7bb8eb34d452",
+    "files": [
+      "leaflet-maplibre-gl.js",
+      "LICENSE"
+    ]
+  }
+}

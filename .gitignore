@@ -1,0 +1,8 @@
+target/
+/dist
+/config.toml
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+.ruff_cache/
