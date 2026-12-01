@@ -9,7 +9,7 @@
 *A live map of the mesh, the packets it carries and the paths they take.*
 
 [![CI](https://img.shields.io/github/actions/workflow/status/meshview/core/ci.yml?branch=master&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/meshview/core/actions/workflows/ci.yml)
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-245ea8?style=for-the-badge)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-a14a2c?style=for-the-badge)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-single%20static%20binary-e66100?style=for-the-badge&logo=rust&logoColor=white)](#running-it)
 [![SQLite · PostgreSQL](https://img.shields.io/badge/SQLite%20%C2%B7%20PostgreSQL-4169e1?style=for-the-badge&logo=postgresql&logoColor=white)](docs/configuration.md#database-connection-strings)
 
@@ -20,9 +20,9 @@
 ---
 
 Meshview Core reads a MeshCore mesh network from the observers that publish it
-to an MQTT broker, stores it in a database and serves an API, and soon web
-pages, over it: the nodes, the packets they send, the paths those packets take,
-and the channels anybody may read.
+to an MQTT broker, stores it in a database, and serves web pages and an API over
+it: the nodes, the packets they send, the paths those packets take, and the
+channels anybody may read.
 
 It is the sibling of [Meshview](https://github.com/meshview/meshview), which
 does the same for Meshtastic, and shares its look, its tooling and the way it
@@ -31,22 +31,41 @@ is run.
 What ships is a single binary, statically linked and bringing its own libc, with
 everything it serves inside it.
 
-## Status
+## What it does
 
-Early. What there is:
+- **Map**: every node with a position, coloured by type, the links between
+  them, and the live traffic beside it, with a node explorer to search and
+  inspect them.
+- **Traffic**: every packet as it is heard, with what can be read of it, and
+  each one's page: who heard it, along which path, with what signal, on a map.
+- **Nodes**: the list, filtered and sorted, and each node's page: its adverts,
+  charts of what it sent and, for an observer, what it heard and its health,
+  what its owner could fix in how it is set up, its contact to share as a QR,
+  and its predicted coverage.
+- **Radio**: a node's neighbours, from the paths that show it, and who hears
+  its adverts, how far and how well.
+- **Chat**: the messages of Public, the channels configured and the hashtag
+  channels found by name, searched in their text and their senders.
+- **Mesh graphs**, **top nodes** (who relays the most, and how far each one's
+  adverts reach) and **stats**, hour by hour and, kept for good, day by day.
+
+Underneath:
 
 - Ingestion from any MQTT broker MeshCore observers publish to, MQTT 5 or
   3.1.1, over TCP or a WebSocket, plain or over TLS.
 - Packets read as the MeshCore firmware reads them, whatever software the
   observer runs: only the packet as it was on the air and the observer's key
-  are needed, and the signal it heard it with is kept when it gives it.
-- Nodes from their adverts, only when the signature holds and the advert is
-  newer than the last one taken; channel messages from Public, the channels
-  configured and the hashtag channels found by name.
-- SQLite or PostgreSQL, the daily cleanup, consistent backups, the probes, the
-  health report and the API reference.
+  are needed (see [Ingestion](docs/ingestion.md)).
+- Only what can be checked is believed: nodes from their adverts when the
+  signature holds, channel messages when their MAC does, and a hop of a path
+  as a node only when its prefix names no other.
+- Built for meshes far bigger than the ones it is tried on: what the pages show
+  over long periods is counted as packets come, by the hour.
+- SQLite or PostgreSQL, the daily cleanup and snapshot, consistent backups, the
+  probes, the health report, and an API documented by itself, in English and
+  Spanish, as the pages are.
 
-The pages come next, one by one.
+It is young: 0.1, not released yet.
 
 ## Running it
 
@@ -72,6 +91,12 @@ copies the database, consistently, for a scheduler to run.
 
 - [Configuration](docs/configuration.md): the file, environment variables, and
   every key.
+- [Ingestion](docs/ingestion.md): what observers have to publish, and what
+  becomes of it.
+- [Deployment](docs/deployment.md): roles, PostgreSQL, HTTPS, backups, the
+  container image and Kubernetes.
+- [API](docs/api.md): the reference, and what holds for all of it.
+- [Development](docs/development.md): building, testing and releasing.
 
 ## License
 
