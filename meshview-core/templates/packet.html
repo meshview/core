@@ -36,7 +36,10 @@
 .hop.is-ambiguous { border-style:dotted; }
 .hop-arrow { color:var(--mesh-muted); margin-right:6px; }
 .seen-table.is-cards { padding:12px; }
-.mesh-data-page .seen-table.card-table.is-cards tr.seen-row { grid-template-columns:auto auto auto minmax(0,1fr); grid-template-areas:"obs obs obs time" "snr rssi hops ." "path path path path"; }
+.mesh-data-page .seen-table.card-table.is-cards tr.seen-row { grid-template-columns:auto auto auto minmax(0,1fr); grid-template-areas:"obs obs obs time" "rssi snr hops ." "path path path path"; }
+.mesh-data-page .seen-table.card-table.is-cards tbody tr.hop-group { grid-column:1 / -1; display:block; padding:6px 2px 0; border:0; background:none; }
+.mesh-data-page .seen-table.card-table.is-cards tbody tr.hop-group td { padding:0!important; border:0!important; background:none!important; }
+.seen-table tr.hop-group td { background:var(--mesh-soft); font-weight:700; color:var(--mesh-primary-dark); border-top:1px solid var(--mesh-border); padding:8px 12px; }
 .mesh-data-page .seen-table.card-table.is-cards .c-observer { grid-area:obs; font-weight:600; }
 .mesh-data-page .seen-table.card-table.is-cards .c-time { grid-area:time; justify-self:end; font-size:12px; color:var(--mesh-muted); }
 .mesh-data-page .seen-table.card-table.is-cards .c-snr { grid-area:snr; }
@@ -66,13 +69,13 @@
     <div id="map"></div>
 
     <section id="seen-container" hidden>
-        <h2><span class="ti ti-access-point" aria-hidden="true"></span> {{ "Heard by" | tr }} <span id="seen-count" class="seen-count"></span></h2>
+        <h2><span class="ti ti-access-point" aria-hidden="true"></span> {{ "Seen By" | tr }} <span id="seen-count" class="seen-count"></span></h2>
         <table class="seen-table card-table" data-cards-below="900">
             <thead>
                 <tr>
                     <th>{{ "Observer" | tr }}</th>
-                    <th class="is-number">SNR</th>
                     <th class="is-number">RSSI</th>
+                    <th class="is-number">SNR</th>
                     <th class="is-number">{{ "Hops" | tr }}</th>
                     <th>{{ "Path" | tr }}</th>
                     <th>{{ "Time" | tr }}</th>
@@ -111,33 +114,36 @@ function nodeLabel(node) {
     return node.name || node.public_key.slice(0, 8);
 }
 
-// The facts what a packet says gives, by its type, as label and value (HTML).
-function decodedFacts(pkt) {
+const mono = text => `<span class="is-mono">${escapeHtml(text)}</span>`;
+const DASH = `<span class="muted">—</span>`;
+
+// What a packet says, in Meshview's places: who it is from and to, its
+// channel, and its payload, as far as each can be read.
+function described(pkt) {
     const d = pkt.decoded || {};
-    const facts = [];
-    const fact = (label, html) => facts.push([label, html]);
+    const all = MeshI18n.h("All");
+    const encrypted = MeshI18n.h("Encrypted end to end");
+    let from = DASH, to = DASH, channel = DASH, payload = null, location = null;
     switch (pkt.type) {
     case "ADVERT":
-        if (!d.verified) {
-            fact(MeshI18n.t("Signature"), `<span class="not-verified">${MeshI18n.h("Does not hold")}</span>`);
-            break;
+        to = all;
+        if (d.verified) {
+            from = `${escapeHtml(d.node.name || d.node.public_key.slice(0, 8))} ${mono(d.node.public_key.slice(0, 8))}`;
+            if (d.node.lat != null) location = `${decimal(d.node.lat, 6)}, ${decimal(d.node.lon, 6)}`;
         }
-        fact(MeshI18n.t("Signature"), `<span class="verified">${MeshI18n.h("Verified")}</span>`);
-        fact(MeshI18n.t("Node"), escapeHtml(d.node.name || "—"));
-        fact(MeshI18n.t("Node type"), MeshI18n.h(NODE_TYPES[d.node.type] || d.node.type));
-        fact(MeshI18n.t("Public key"), `<span class="is-mono">${escapeHtml(d.node.public_key)}</span>`);
-        if (d.node.lat != null) {
-            fact(MeshI18n.t("Position"), `${decimal(d.node.lat, 6)}, ${decimal(d.node.lon, 6)}`);
-        }
+        payload = JSON.stringify(d, null, 2);
         break;
     case "GRP_TXT":
     case "GRP_DATA":
-        fact(MeshI18n.t("Channel"), d.channel
-            ? `${escapeHtml(d.channel)} <span class="muted is-mono">${escapeHtml(d.channel_hash)}</span>`
-            : `<span class="is-mono">${escapeHtml(d.channel_hash ?? "?")}</span> <span class="muted">· ${MeshI18n.h("not read")}</span>`);
+        to = all;
+        channel = d.channel
+            ? `${escapeHtml(d.channel)} ${mono(d.channel_hash)}`
+            : `${mono(d.channel_hash ?? "?")} <span class="muted">· ${MeshI18n.h("not read")}</span>`;
         if (d.text != null) {
-            if (d.sender) fact(MeshI18n.t("Sender, as it says"), escapeHtml(d.sender));
-            fact(MeshI18n.t("Text"), escapeHtml(d.text));
+            from = d.sender ? `${escapeHtml(d.sender)} <span class="muted">· ${MeshI18n.h("as it says")}</span>` : DASH;
+            payload = d.text;
+        } else {
+            payload = MeshI18n.t("Encrypted with the key of a channel not read");
         }
         break;
     case "TXT_MSG":
@@ -145,31 +151,31 @@ function decodedFacts(pkt) {
     case "RESPONSE":
     case "PATH":
         if (d.src_hash) {
-            fact(MeshI18n.t("From"), `<span class="is-mono">${escapeHtml(d.src_hash)}</span>`);
-            fact(MeshI18n.t("To"), `<span class="is-mono">${escapeHtml(d.dest_hash)}</span>`);
-            fact(MeshI18n.t("Content"), MeshI18n.h("Encrypted end to end"));
+            from = mono(d.src_hash);
+            to = mono(d.dest_hash);
+            payload = MeshI18n.t("Encrypted end to end");
         }
         break;
     case "ANON_REQ":
         if (d.sender) {
-            fact(MeshI18n.t("From"), `<span class="is-mono">${escapeHtml(d.sender)}</span>`);
-            fact(MeshI18n.t("To"), `<span class="is-mono">${escapeHtml(d.dest_hash)}</span>`);
-            fact(MeshI18n.t("Content"), MeshI18n.h("Encrypted end to end"));
+            from = mono(d.sender.slice(0, 8));
+            to = mono(d.dest_hash);
+            payload = MeshI18n.t("Encrypted end to end");
         }
         break;
     case "ACK":
-        if (d.crc) fact(MeshI18n.t("Acknowledges"), `<span class="is-mono">${escapeHtml(d.crc)}</span>`);
+        if (d.crc) payload = MeshI18n.t("Acknowledges {crc}", {crc: d.crc});
         break;
     case "TRACE":
         if (d.route) {
-            fact(MeshI18n.t("Route"), `<span class="is-mono">${d.route.map(escapeHtml).join(" → ") || "—"}</span>`);
-            fact(MeshI18n.t("Signal of each hop"), d.snr.length
-                ? d.snr.map(snr => `${decimal(snr)}\u00a0dB`).join(" → ")
-                : "—");
+            payload = [
+                `${MeshI18n.t("Route")}: ${d.route.join(" → ") || "—"}`,
+                `${MeshI18n.t("Signal of each hop")}: ${d.snr.map(snr => `${decimal(snr)} dB`).join(" → ") || "—"}`,
+            ].join("\n");
         }
         break;
     }
-    return facts;
+    return {from, to, channel, payload: payload ?? JSON.stringify(d, null, 2), location};
 }
 
 function hopChip(hop) {
@@ -251,49 +257,75 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const direct = pkt.route === "DIRECT" || pkt.route === "TRANSPORT_DIRECT";
+    const said = described(pkt);
     const rows = [
+        [MeshI18n.t("From Node"), said.from],
+        [MeshI18n.t("To Node"), said.to],
+        [MeshI18n.t("Channel"), said.channel],
         [MeshI18n.t("Type"), `<span class="port-tag" style="--port-color:#245ea8">${escapeHtml(pkt.type)}</span>`],
-        [MeshI18n.t("Route"), MeshI18n.h(ROUTE_NAMES[pkt.route] || pkt.route)],
-        [MeshI18n.t("Heard"), MeshI18n.h("{heard} times, by {observers} observers", {heard: pkt.heard, observers: pkt.observers})],
-        ...decodedFacts(pkt),
-        [MeshI18n.t("Size"), `${pkt.size}\u00a0B`],
+        [MeshI18n.t("Payload"), `<pre>${escapeHtml(said.payload)}</pre>`, true],
     ];
+    if (said.location) rows.push([MeshI18n.t("Location"), said.location]);
+    // What MeshCore has that Meshtastic does not, after.
+    if (pkt.type === "ADVERT") {
+        rows.push([MeshI18n.t("Signature"), pkt.decoded?.verified
+            ? `<span class="verified">${MeshI18n.h("Verified")}</span>`
+            : `<span class="not-verified">${MeshI18n.h("Does not hold")}</span>`]);
+    }
+    rows.push([MeshI18n.t("Route"), MeshI18n.h(ROUTE_NAMES[pkt.route] || pkt.route)]);
+    rows.push([MeshI18n.t("Size"), `${pkt.size}\u00a0B`]);
     if (pkt.transport_codes) {
-        rows.push([MeshI18n.t("Transport codes"), `<span class="is-mono">${pkt.transport_codes.join(", ")}</span>`]);
+        rows.push([MeshI18n.t("Transport codes"), mono(pkt.transport_codes.join(", "))]);
     }
     rows.push([MeshI18n.t("Bytes"), `<pre>${escapeHtml(pkt.raw)}</pre>`, true]);
-    rows.push([MeshI18n.t("Decoded"), `<pre>${escapeHtml(JSON.stringify(pkt.decoded ?? {}, null, 2))}</pre>`, true]);
 
     card.innerHTML = `
         <div class="card-header">
-            <span class="packet-id">${escapeHtml(pkt.id)}</span>
+            <span><span>${MeshI18n.h("Packet ID:")}</span> <span class="packet-id">${escapeHtml(pkt.id)}</span></span>
             <time datetime="${new Date(pkt.first_seen_us / 1000).toISOString()}">${formatDateTime(pkt.first_seen_us)}</time>
         </div>
         <div class="card-body"><dl>
             ${rows.map(([label, value, block]) => `
-                <dt${block ? ' class="is-block"' : ""}>${escapeHtml(label)}</dt>
+                <dt${block ? ' class="is-block"' : ""}>${escapeHtml(label)}:</dt>
                 <dd${block ? ' class="is-block"' : ""}>${value}</dd>`).join("")}
         </dl></div>`;
     loading.hidden = true;
     card.hidden = false;
 
     const body = document.getElementById("seen-table-body");
-    body.innerHTML = pkt.sightings.map(s => {
-        const hops = direct && s.hops > 0 ? `→\u00a0${s.hops}` : String(s.hops);
-        const path = pkt.type === "TRACE"
-            ? `<span class="muted">—</span>`
-            : s.path.length
-                ? (direct ? `<span class="hop-arrow" title="${MeshI18n.h("Still to go")}">→</span>` : "") + s.path.map(hopChip).join("")
-                : `<span class="muted">${MeshI18n.h(direct ? "Nothing left to go" : "Heard directly")}</span>`;
-        return `
+    const hopCountLabel = count => {
+        if (direct) return MeshI18n.t("{count} hops still to go", {count});
+        if (count === 0) return MeshI18n.t("Direct (0 hops)");
+        const keys = {one: "{count} hop", few: "{count} hops (few)", many: "{count} hops (many)"};
+        const category = new Intl.PluralRules(MeshI18n.language).select(count);
+        return MeshI18n.t(keys[category] || "{count} hops", {count});
+    };
+    const groups = new Map();
+    for (const s of pkt.sightings) {
+        if (!groups.has(s.hops)) groups.set(s.hops, []);
+        groups.get(s.hops).push(s);
+    }
+    body.innerHTML = [...groups.keys()].sort((a, b) => a - b).map(count => {
+        const rows = groups.get(count).map(s => {
+            const hops = direct && s.hops > 0 ? `→\u00a0${s.hops}` : String(s.hops);
+            const path = pkt.type === "TRACE"
+                ? DASH
+                : s.path.length
+                    ? (direct ? `<span class="hop-arrow" title="${MeshI18n.h("Still to go")}">→</span>` : "") + s.path.map(hopChip).join("")
+                    : `<span class="muted">${MeshI18n.h(direct ? "Nothing left to go" : "Heard directly")}</span>`;
+            return `
             <tr class="seen-row">
                 <td class="c-observer">${escapeHtml(s.observer.name || s.observer.public_key.slice(0, 8))}</td>
-                <td class="c-snr" data-label="SNR">${s.snr != null ? `${decimal(s.snr)}\u00a0dB` : "—"}</td>
                 <td class="c-rssi" data-label="RSSI">${s.rssi != null ? `${s.rssi}\u00a0dBm` : "—"}</td>
+                <td class="c-snr" data-label="SNR">${s.snr != null ? `${decimal(s.snr)}\u00a0dB` : "—"}</td>
                 <td class="c-hops" data-label="${MeshI18n.h("Hops")}">${hops}</td>
                 <td class="c-path">${path}</td>
                 <td class="c-time">${formatTime(s.rx_time_us)}</td>
             </tr>`;
+        }).join("");
+        return `
+            <tr class="hop-group"><td colspan="6"><span class="ti ti-repeat" aria-hidden="true"></span> ${escapeHtml(hopCountLabel(count))} (${groups.get(count).length})</td></tr>
+            ${rows}`;
     }).join("");
     document.getElementById("seen-count").textContent = `(${pkt.sightings.length})`;
     document.getElementById("seen-container").hidden = false;
