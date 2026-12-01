@@ -143,8 +143,8 @@ of rotation for that would only make things worse.
 ```
 
 `/health`, in the API, says more, for a person to read: the database and its
-size, how long ago the last message came, and the daily cleanup's settings and
-latest run.
+size, how long ago the last message came, and the daily cleanup's and
+snapshot's schedules and latest runs.
 
 ## Stopping
 

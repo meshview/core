@@ -51,6 +51,17 @@ async fn alive_at_once_and_ready_once_the_database_is() {
 }
 
 #[tokio::test]
+async fn health_tells_both_daily_jobs() {
+    let (app, _) = app(Role::Serve);
+
+    // Before the database is there: their schedule, and no run yet.
+    let health = json(get(&app, "/health").await).await;
+    assert_eq!(health["cleanup"]["status"], "disabled");
+    assert_eq!(health["snapshot"]["scheduled_time"], "01:00");
+    assert_eq!(health["snapshot"]["status"], "unknown");
+}
+
+#[tokio::test]
 async fn an_unknown_address_is_not_found() {
     let (app, _) = app(Role::Serve);
 

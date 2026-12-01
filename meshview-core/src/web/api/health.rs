@@ -41,6 +41,10 @@ pub struct Health {
     /// started and finished, the cutoff and the rows deleted from each table.
     #[schema(value_type = Object)]
     pub cleanup: Value,
+    /// The daily snapshot: its `scheduled_time` and `status`, as the
+    /// cleanup's, and `last_run`, with the day and the figures recorded.
+    #[schema(value_type = Object)]
+    pub snapshot: Value,
     /// `connected` or `disconnected`.
     #[schema(example = "connected")]
     pub database: &'static str,
@@ -174,6 +178,7 @@ async fn database_size(config: &Config, db: Option<&Reader>) -> Option<u64> {
                     "error": null,
                 },
             },
+            "snapshot": {"scheduled_time": "01:00", "status": "unknown"},
             "database": "connected",
             "seconds_since_last_message": 4.2,
             "database_size": "245.66 MB",
@@ -192,6 +197,7 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
         }
     };
     let cleanup_run = latest(jobs::CLEANUP).await;
+    let snapshot_run = latest(jobs::SNAPSHOT).await;
 
     let mut cleanup = json!({
         "enabled": config.cleanup.enabled,
@@ -220,6 +226,11 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
             &REVISION[..REVISION.len().min(7)]
         },
         cleanup,
+        snapshot: job(
+            (config.snapshot.hour, config.snapshot.minute),
+            true,
+            snapshot_run.as_ref(),
+        ),
         database: "connected",
         seconds_since_last_message: None,
         database_size: None,
