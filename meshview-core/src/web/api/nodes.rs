@@ -229,9 +229,7 @@ pub async fn node(
     State(state): State<AppState>,
     Path(key): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let key = meshcore::from_hex(&key)
-        .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
-        .ok_or_else(|| ApiError::not_found("No such node"))?;
+    let key = path_key(&key)?;
     let db = state.db()?;
     let failed = |e| ApiError::internal("Failed to fetch the node", &e);
     let node = db
@@ -285,6 +283,122 @@ pub async fn node(
         "adverts_24h": sent_24h,
         "observer": observer,
     })))
+}
+
+/// The public key in a path, or a 404.
+fn path_key(key: &str) -> Result<Vec<u8>, ApiError> {
+    meshcore::from_hex(key)
+        .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
+        .ok_or_else(|| ApiError::not_found("No such node"))
+}
+
+/// `since`, in microseconds, no earlier than 30 days ago, which is also the
+/// default: the charts show no further back.
+fn chart_since(params: &Params) -> Result<i64, ApiError> {
+    let earliest = super::now_us() - 30 * MICROS_PER_DAY;
+    Ok(params
+        .int("since", None, Some(0), None)?
+        .map_or(earliest, |since| since.max(earliest)))
+}
+
+/// Observer statistics
+///
+/// What an observer said of itself over time, oldest first, a sample every
+/// so often: its battery, its noise floor, and its counters since it started,
+/// which go back to nothing when it restarts. None for a node that is not an
+/// observer.
+#[utoipa::path(
+    get,
+    path = "/nodes/{key}/stats",
+    tag = "nodes",
+    params(
+        ("key" = String, Path, description = "The node's public key, in hexadecimal."),
+        ("since" = Option<i64>, Query, description = "Only samples from this time, in microseconds since the epoch; no earlier than 30 days ago, which is also the default."),
+    ),
+    responses(
+        (status = 200, description = "The samples, maybe none", body = Object, example = json!({
+            "stats": [{"time_us": 1796135660349678_i64, "uptime_secs": 3075547, "battery_mv": 4174,
+                       "noise_floor": -115, "tx_air_secs": 0, "rx_air_secs": 55824, "recv_errors": 19767}],
+        })),
+        (status = 400, description = "`since` is not an integer", body = ErrorBody),
+        (status = 500, description = "They could not be read", body = ErrorBody),
+    )
+)]
+pub async fn stats(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    params: Params,
+) -> Result<Json<Value>, ApiError> {
+    let key = path_key(&key)?;
+    let since = chart_since(&params)?;
+    let rows = state
+        .db()?
+        .observer_stats(&key, since)
+        .await
+        .map_err(|e| ApiError::internal("Failed to fetch the statistics", &e))?;
+    let stats: Vec<Value> = rows
+        .iter()
+        .map(|row| {
+            json!({
+                "time_us": row.time_us,
+                "uptime_secs": row.uptime_secs,
+                "battery_mv": row.battery_mv,
+                "noise_floor": row.noise_floor,
+                "tx_air_secs": row.tx_air_secs,
+                "rx_air_secs": row.rx_air_secs,
+                "recv_errors": row.recv_errors,
+            })
+        })
+        .collect();
+    Ok(Json(json!({"stats": stats})))
+}
+
+/// Node packet counts
+///
+/// How many packets of each type a node sent, or with `heard`, as an
+/// observer heard, in each hour, oldest first; hours with none are left out.
+/// What a node is proven to have sent are its adverts.
+#[utoipa::path(
+    get,
+    path = "/nodes/{key}/packet_counts",
+    tag = "nodes",
+    params(
+        ("key" = String, Path, description = "The node's public key, in hexadecimal."),
+        ("since" = Option<i64>, Query, description = "Only packets from this time, in microseconds since the epoch; no earlier than 30 days ago, which is also the default."),
+        ("heard" = Option<bool>, Query, description = "The packets it heard, as an observer, rather than those it sent."),
+    ),
+    responses(
+        (status = 200, description = "The counts, maybe none", body = Object, example = json!({
+            "counts": [{"hour_us": 1796133600000000_i64, "type": "ADVERT", "packets": 2}],
+        })),
+        (status = 400, description = "A parameter that is not valid", body = ErrorBody),
+        (status = 500, description = "They could not be read", body = ErrorBody),
+    )
+)]
+pub async fn packet_counts(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    params: Params,
+) -> Result<Json<Value>, ApiError> {
+    let key = path_key(&key)?;
+    let since = chart_since(&params)?;
+    let heard = params.bool("heard")?.unwrap_or(false);
+    let rows = state
+        .db()?
+        .node_packet_counts(&key, since, heard)
+        .await
+        .map_err(|e| ApiError::internal("Failed to count the packets", &e))?;
+    let counts: Vec<Value> = rows
+        .iter()
+        .map(|row| {
+            json!({
+                "hour_us": row.hour_us,
+                "type": meshcore::payload_type_name(row.payload_type as u8),
+                "packets": row.packets,
+            })
+        })
+        .collect();
+    Ok(Json(json!({"counts": counts})))
 }
 
 #[cfg(test)]

@@ -57,6 +57,27 @@ async fn the_packets_are_answered_as_read() {
     let sent = nodes[9]["packets"].as_array().unwrap();
     assert_eq!(sent.len(), 2);
     assert!(sent.iter().all(|packet| packet["type"] == "ADVERT"));
+    // The observer's two samples: the first, and the one after its restart.
+    let stats = nodes[10]["stats"].as_array().unwrap();
+    assert_eq!(stats.len(), 2);
+    assert_eq!(stats[1]["uptime_secs"], 10);
+    assert_eq!(stats[0]["noise_floor"], -115);
+    // It heard four adverts: the first twice, the older and the forged one.
+    let heard: i64 = nodes[11]["counts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|count| count["packets"].as_i64().unwrap())
+        .sum();
+    assert_eq!(heard, 4);
+    // The repeater sent its two adverts, which may fall in two hours.
+    let sent = nodes[12]["counts"].as_array().unwrap();
+    assert!(sent.iter().all(|count| count["type"] == "ADVERT"));
+    let sent: i64 = sent
+        .iter()
+        .map(|count| count["packets"].as_i64().unwrap())
+        .sum();
+    assert_eq!(sent, 2);
     assert!(
         all["nodes"]
             .as_array()

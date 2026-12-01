@@ -4,7 +4,8 @@
 //! The read queries, in PostgreSQL's dialect.
 
 use crate::db::{
-    JobRun, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow, Sighting,
+    HourCount, JobRun, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow,
+    Sighting, StatsRow,
 };
 use anyhow::{Context, Result};
 use sqlx::{PgPool, Postgres, QueryBuilder};
@@ -294,4 +295,56 @@ pub async fn node_counts(pool: &PgPool, public_key: &[u8], since_us: i64) -> Res
     .await
     .map(|counts| counts.unwrap_or((0, 0)))
     .context("counting a node's packets")
+}
+
+pub async fn observer_stats(
+    pool: &PgPool,
+    public_key: &[u8],
+    since_us: i64,
+) -> Result<Vec<StatsRow>> {
+    sqlx::query_as(
+        "SELECT observer_stats.time_us, observer_stats.uptime_secs, \
+         CAST(observer_stats.battery_mv AS BIGINT) AS battery_mv, \
+         CAST(observer_stats.noise_floor AS BIGINT) AS noise_floor, \
+         observer_stats.tx_air_secs, observer_stats.rx_air_secs, observer_stats.recv_errors \
+         FROM observer_stats JOIN node ON node.id = observer_stats.node_id \
+         WHERE node.public_key = $1 AND observer_stats.time_us >= $2 \
+         ORDER BY observer_stats.time_us",
+    )
+    .bind(public_key.to_vec())
+    .bind(since_us)
+    .fetch_all(pool)
+    .await
+    .context("reading an observer's statistics")
+}
+
+pub async fn node_packet_counts(
+    pool: &PgPool,
+    public_key: &[u8],
+    since_us: i64,
+    heard: bool,
+) -> Result<Vec<HourCount>> {
+    const HOUR: i64 = 3_600_000_000;
+    let sql = if heard {
+        "SELECT (packet_seen.rx_time_us / $3) * $3 AS hour_us, \
+         CAST(packet.payload_type AS BIGINT) AS payload_type, count(*) AS packets \
+         FROM packet_seen JOIN packet ON packet.id = packet_seen.packet_id \
+         WHERE packet_seen.observer_id = (SELECT id FROM node WHERE public_key = $1) \
+         AND packet_seen.rx_time_us >= $2 \
+         GROUP BY 1, 2 ORDER BY 1, 2"
+    } else {
+        "SELECT (packet.first_seen_us / $3) * $3 AS hour_us, \
+         CAST(packet.payload_type AS BIGINT) AS payload_type, count(*) AS packets \
+         FROM packet \
+         WHERE packet.from_node_id = (SELECT id FROM node WHERE public_key = $1) \
+         AND packet.first_seen_us >= $2 \
+         GROUP BY 1, 2 ORDER BY 1, 2"
+    };
+    sqlx::query_as(sql)
+        .bind(public_key.to_vec())
+        .bind(since_us)
+        .bind(HOUR)
+        .fetch_all(pool)
+        .await
+        .context("counting a node's packets by hour")
 }

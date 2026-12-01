@@ -242,6 +242,22 @@ impl Reader {
         on!(self, node_counts(public_key, since_us))
     }
 
+    /// An observer's statistics since a time, oldest first.
+    pub async fn observer_stats(&self, public_key: &[u8], since_us: i64) -> Result<Vec<StatsRow>> {
+        on!(self, observer_stats(public_key, since_us))
+    }
+
+    /// How many packets of each type a node sent, or as an observer heard, in
+    /// each hour since a time.
+    pub async fn node_packet_counts(
+        &self,
+        public_key: &[u8],
+        since_us: i64,
+        heard: bool,
+    ) -> Result<Vec<HourCount>> {
+        on!(self, node_packet_counts(public_key, since_us, heard))
+    }
+
     /// The nodes with these public keys.
     pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
         on!(self, nodes_by_key(keys))
@@ -408,6 +424,26 @@ pub struct NodeDetail {
     pub last_status_us: Option<i64>,
     pub last_packet_us: Option<i64>,
     pub offline_us: Option<i64>,
+}
+
+/// One sample of an observer's statistics.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct StatsRow {
+    pub time_us: i64,
+    pub uptime_secs: Option<i64>,
+    pub battery_mv: Option<i64>,
+    pub noise_floor: Option<i64>,
+    pub tx_air_secs: Option<i64>,
+    pub rx_air_secs: Option<i64>,
+    pub recv_errors: Option<i64>,
+}
+
+/// How many packets of a type in an hour.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct HourCount {
+    pub hour_us: i64,
+    pub payload_type: i64,
+    pub packets: i64,
 }
 
 /// A node, as the pages name it.

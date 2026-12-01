@@ -390,6 +390,17 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     let packets = sent["packets"].as_array_mut().unwrap();
     packets.sort_by_key(|packet| packet["id"].as_str().unwrap().to_string());
     answers.push(untimed(sent));
+    // An observer's statistics, and what each sent and heard, by hour.
+    let observer = public_hex(&key(1)).to_lowercase();
+    answers.push(untimed(
+        get(format!("/api/v1/nodes/{observer}/stats")).await,
+    ));
+    answers.push(untimed(
+        get(format!("/api/v1/nodes/{observer}/packet_counts?heard=true")).await,
+    ));
+    answers.push(untimed(
+        get(format!("/api/v1/nodes/{repeater}/packet_counts")).await,
+    ));
     answers
 }
 

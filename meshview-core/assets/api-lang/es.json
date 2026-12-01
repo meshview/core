@@ -154,5 +154,15 @@
   "One node, by its public key in hexadecimal: what its adverts say, and, an observer, what it says of itself, and how much it sent and heard in the latest 24 hours.": "Un nodo, por su clave pública en hexadecimal: lo que dicen sus adverts y, si es un observador, lo que dice de sí mismo, y cuánto envió y oyó en las últimas 24 horas.",
   "Only packets this node is proven to have sent, by its public key in hexadecimal: its adverts.": "Solo los paquetes que se sabe con certeza que envió este nodo, por su clave pública en hexadecimal: sus adverts.",
   "The node": "El nodo",
-  "The node's public key, in hexadecimal.": "La clave pública del nodo, en hexadecimal."
+  "The node's public key, in hexadecimal.": "La clave pública del nodo, en hexadecimal.",
+  "Observer statistics": "Estadísticas de un observador",
+  "What an observer said of itself over time, oldest first, a sample every so often: its battery, its noise floor, and its counters since it started, which go back to nothing when it restarts. None for a node that is not an observer.": "Lo que un observador dijo de sí mismo a lo largo del tiempo, de lo más antiguo a lo más reciente, una muestra cada cierto tiempo: su batería, su ruido de fondo y sus contadores desde que arrancó, que vuelven a cero cuando se reinicia. Ninguna para un nodo que no es observador.",
+  "Only samples from this time, in microseconds since the epoch; no earlier than 30 days ago, which is also the default.": "Solo las muestras desde este momento, en microsegundos desde la época; no antes de hace 30 días, que es también el valor por defecto.",
+  "The samples, maybe none": "Las muestras, quizá ninguna",
+  "`since` is not an integer": "`since` no es un número entero",
+  "Node packet counts": "Recuento de paquetes de un nodo",
+  "How many packets of each type a node sent, or with `heard`, as an observer heard, in each hour, oldest first; hours with none are left out. What a node is proven to have sent are its adverts.": "Cuántos paquetes de cada tipo envió un nodo o, con `heard`, oyó como observador, en cada hora, de los más antiguos a los más recientes; las horas sin ninguno no aparecen. Lo que se puede probar que envió un nodo son sus adverts.",
+  "Only packets from this time, in microseconds since the epoch; no earlier than 30 days ago, which is also the default.": "Solo los paquetes desde este momento, en microsegundos desde la época; no antes de hace 30 días, que es también el valor por defecto.",
+  "The packets it heard, as an observer, rather than those it sent.": "Los paquetes que oyó como observador, en lugar de los que envió.",
+  "The counts, maybe none": "Los recuentos, quizá ninguno"
 }

@@ -4,6 +4,7 @@
 
 {% block css %}
 {% include "data-page-styles.html" %}
+{% include "chart-styles.html" %}
 <style>
 .node-info { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; font-size:13px; }
 .node-info-col { position:relative; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); padding:16px 20px; overflow-wrap:anywhere; }
@@ -90,6 +91,76 @@
 
     <div id="map" hidden></div>
 
+    <!-- An observer's own figures, and what a node sent or heard. -->
+    <div id="battery_voltage_container" class="chart-container" hidden>
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-battery-2" aria-hidden="true"></span> <span id="battery_voltage_title">{{ "Battery & Voltage" | tr }}</span></h2>
+            <div class="chart-actions">
+                <select class="mesh-select chart-period" data-chart="battery_voltage" aria-label="{{ "Chart time range" | tr }}">
+                    <option value="1" data-long="{{ "Last 24 hours" | tr }}" data-short="{{ "24 hours" | tr }}">{{ "Last 24 hours" | tr }}</option>
+                    <option value="7" selected data-long="{{ "Last 7 days" | tr }}" data-short="{{ "7 days" | tr }}">{{ "Last 7 days" | tr }}</option>
+                    <option value="30" data-long="{{ "Last 30 days" | tr }}" data-short="{{ "30 days" | tr }}">{{ "Last 30 days" | tr }}</option>
+                </select>
+                <button type="button" class="chart-tool" onclick="expandChart('battery_voltage')" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
+                <button type="button" class="chart-tool" onclick="exportChartCsv('battery_voltage')" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+            </div>
+        </div>
+        <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
+        <p class="chart-empty" hidden>{{ "No data in this period." | tr }}</p>
+        <div id="chart_battery_voltage" class="chart-canvas" style="height:380px;"></div>
+    </div>
+    <div id="air_channel_container" class="chart-container" hidden>
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-antenna-bars-5" aria-hidden="true"></span> <span id="air_channel_title">{{ "Air & Channel Utilization" | tr }}</span></h2>
+            <div class="chart-actions">
+                <select class="mesh-select chart-period" data-chart="air_channel" aria-label="{{ "Chart time range" | tr }}">
+                    <option value="1" data-long="{{ "Last 24 hours" | tr }}" data-short="{{ "24 hours" | tr }}">{{ "Last 24 hours" | tr }}</option>
+                    <option value="7" selected data-long="{{ "Last 7 days" | tr }}" data-short="{{ "7 days" | tr }}">{{ "Last 7 days" | tr }}</option>
+                    <option value="30" data-long="{{ "Last 30 days" | tr }}" data-short="{{ "30 days" | tr }}">{{ "Last 30 days" | tr }}</option>
+                </select>
+                <button type="button" class="chart-tool" onclick="expandChart('air_channel')" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
+                <button type="button" class="chart-tool" onclick="exportChartCsv('air_channel')" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+            </div>
+        </div>
+        <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
+        <p class="chart-empty" hidden>{{ "No data in this period." | tr }}</p>
+        <div id="chart_air_channel" class="chart-canvas" style="height:380px;"></div>
+    </div>
+    <div id="radio_container" class="chart-container" hidden>
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-antenna" aria-hidden="true"></span> <span id="radio_title">{{ "Radio" | tr }}</span></h2>
+            <div class="chart-actions">
+                <select class="mesh-select chart-period" data-chart="radio" aria-label="{{ "Chart time range" | tr }}">
+                    <option value="1" data-long="{{ "Last 24 hours" | tr }}" data-short="{{ "24 hours" | tr }}">{{ "Last 24 hours" | tr }}</option>
+                    <option value="7" selected data-long="{{ "Last 7 days" | tr }}" data-short="{{ "7 days" | tr }}">{{ "Last 7 days" | tr }}</option>
+                    <option value="30" data-long="{{ "Last 30 days" | tr }}" data-short="{{ "30 days" | tr }}">{{ "Last 30 days" | tr }}</option>
+                </select>
+                <button type="button" class="chart-tool" onclick="expandChart('radio')" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
+                <button type="button" class="chart-tool" onclick="exportChartCsv('radio')" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+            </div>
+        </div>
+        <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
+        <p class="chart-empty" hidden>{{ "No data in this period." | tr }}</p>
+        <div id="chart_radio" class="chart-canvas" style="height:380px;"></div>
+    </div>
+    <div id="packet_histogram_container" class="chart-container" hidden>
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-chart-bar" aria-hidden="true"></span> <span id="packet_histogram_title">{{ "Packets by type" | tr }}</span></h2>
+            <div class="chart-actions">
+                <select class="mesh-select chart-period" data-chart="packet_histogram" aria-label="{{ "Chart time range" | tr }}">
+                    <option value="1" data-long="{{ "Last 24 hours" | tr }}" data-short="{{ "24 hours" | tr }}">{{ "Last 24 hours" | tr }}</option>
+                    <option value="7" selected data-long="{{ "Last 7 days" | tr }}" data-short="{{ "7 days" | tr }}">{{ "Last 7 days" | tr }}</option>
+                    <option value="30" data-long="{{ "Last 30 days" | tr }}" data-short="{{ "30 days" | tr }}">{{ "Last 30 days" | tr }}</option>
+                </select>
+                <button type="button" class="chart-tool" onclick="expandChart('packet_histogram')" title="{{ "Expand chart" | tr }}" aria-label="{{ "Expand chart" | tr }}"><span class="ti ti-arrows-maximize" aria-hidden="true"></span></button>
+                <button type="button" class="chart-tool" onclick="exportChartCsv('packet_histogram')" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+            </div>
+        </div>
+        <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
+        <p class="chart-empty" hidden>{{ "No data in this period." | tr }}</p>
+        <div id="chart_packet_histogram" class="chart-canvas" data-zoom="false" style="height:380px;"></div>
+    </div>
+
     <div id="node-packets" class="filter-container">
         <select id="packet_since" class="mesh-select" aria-label="{{ "Packet time range" | tr }}">
             <option value="">{{ "All time" | tr }}</option>
@@ -126,7 +197,11 @@
     <p id="packet-load-more" class="packet-load-more" hidden><span class="is-loading">{{ "Loading more packets…" | tr }}</span></p>
 </div>
 
+{% include "chart-modal.html" %}
+
 <script src="/static/packet-what.js"></script>
+<script src="/static/vendor/echarts-6.1.0/dist/echarts.min.js"></script>
+<script src="/static/chart-kit.js"></script>
 <script>
 const key = decodeURIComponent(location.pathname.split("/").pop()).toLowerCase();
 let node = null;
@@ -328,6 +403,256 @@ async function exportPackets() {
     a.click();
 }
 
+/* ======================================================
+   CHARTS
+   ====================================================== */
+// What an observer says of itself, sampled: its battery, the airtime it
+// spent sending and receiving, its noise floor and receive errors. The
+// counters run from its start, so each figure is what grew between two
+// samples; when one goes back, it restarted, and that step is left out.
+const chartSets = {};
+
+async function fetchStats(days) {
+    const url = new URL(`/api/v1/nodes/${encodeURIComponent(node.public_key)}/stats`, location.origin);
+    url.searchParams.set("since", String(sinceUs(days)));
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`stats returned ${res.status}`);
+    return (await res.json()).stats || [];
+}
+
+function statsSeries(stats) {
+    const set = {ts: [], voltage: [], tx: [], rx: [], noise: [], errors: []};
+    stats.forEach((sample, i) => {
+        const prev = stats[i - 1];
+        const seconds = prev ? (sample.time_us - prev.time_us) / 1e6 : 0;
+        const grew = field => {
+            if (!prev || seconds <= 0 || sample[field] == null || prev[field] == null) return null;
+            const delta = sample[field] - prev[field];
+            return delta < 0 ? null : delta;
+        };
+        const percent = value => value == null ? null : Math.min(100, value / seconds * 100);
+        const errors = grew("recv_errors");
+        set.ts.push(sample.time_us / 1000);
+        set.voltage.push(sample.battery_mv ? sample.battery_mv / 1000 : null);
+        set.tx.push(percent(grew("tx_air_secs")));
+        set.rx.push(percent(grew("rx_air_secs")));
+        set.noise.push(sample.noise_floor ?? null);
+        set.errors.push(errors == null ? null : errors / seconds * 3600);
+    });
+    return set;
+}
+
+const anyValue = values => values.some(value => value != null);
+
+function statsHaveData(key, set) {
+    switch (key) {
+        case "battery_voltage": return anyValue(set.voltage);
+        case "air_channel": return anyValue(set.tx) || anyValue(set.rx);
+        case "radio": return anyValue(set.noise) || anyValue(set.errors);
+    }
+    return false;
+}
+
+function statsLine(set, name, color, values, yAxisIndex = 0) {
+    return {
+        name,
+        type: "line",
+        smooth: true,
+        connectNulls: true,
+        emphasis: {disabled: true},
+        yAxisIndex,
+        showSymbol: set.ts.length <= 200,
+        symbol: "circle",
+        symbolSize: 8,
+        lineStyle: {width: 2, color, shadowColor: color.replace("1)", "0.4)"), shadowBlur: 8, shadowOffsetY: 3},
+        itemStyle: {color, borderColor: "#000", borderWidth: 1},
+        areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                {offset: 0, color: color.replace("1)", "0.65)")},
+                {offset: 0.5, color: color.replace("1)", "0.35)")},
+                {offset: 1, color: "rgba(0,0,0,0)"},
+            ]),
+        },
+        data: set.ts.map((t, i) => [t, values[i]]).filter(([, value]) => value != null),
+    };
+}
+
+function renderStats(key, set) {
+    const axisLabel = {color: "#64748b"};
+    const line = (name, color, values, axis) => statsLine(set, name, color, values, axis);
+    let option;
+    if (key === "battery_voltage") {
+        option = {
+            legend: {data: [MeshI18n.t("Voltage")], textStyle: axisLabel},
+            yAxis: {type: "value", name: MeshI18n.t("Voltage (V)"), scale: true, axisLabel},
+            series: [line(MeshI18n.t("Voltage"), "rgba(79,155,255,1)", set.voltage)],
+        };
+    } else if (key === "air_channel") {
+        option = {
+            legend: {data: [MeshI18n.t("Air Util Tx"), MeshI18n.t("Air Util Rx")], textStyle: axisLabel},
+            yAxis: {type: "value", name: "%", axisLabel},
+            series: [
+                line(MeshI18n.t("Air Util Tx"), "rgba(138,255,108,1)", set.tx),
+                line(MeshI18n.t("Air Util Rx"), "rgba(255,102,204,1)", set.rx),
+            ],
+        };
+    } else {
+        // The noise floor comes in whole dBm: steps, not curves.
+        const noise = line(MeshI18n.t("Noise floor"), "rgba(255,138,82,1)", set.noise);
+        delete noise.areaStyle;
+        noise.smooth = false;
+        option = {
+            legend: {data: [MeshI18n.t("Noise floor"), MeshI18n.t("Receive errors per hour")], textStyle: axisLabel},
+            yAxis: [
+                {type: "value", name: "dBm", scale: true, axisLabel},
+                {type: "value", name: MeshI18n.t("Errors / h"), axisLabel},
+            ],
+            series: [noise, line(MeshI18n.t("Receive errors per hour"), "rgba(79,155,255,1)", set.errors, 1)],
+        };
+    }
+    drawChart(document.getElementById(`chart_${key}`), {
+        tooltip: {trigger: "axis"},
+        xAxis: {type: "time", axisLabel: {...axisLabel, hideOverlap: true}},
+        ...option,
+    });
+}
+
+// A card shows only once it has something to show; a week with nothing
+// tries a month first.
+async function loadStats(key, first = false) {
+    const card = document.getElementById(`${key}_container`);
+    let days = chartDays(key);
+    let set = statsSeries(await fetchStats(days));
+    if (first && !statsHaveData(key, set) && days < 30) {
+        days = 30;
+        setChartDays(key, days);
+        set = statsSeries(await fetchStats(days));
+    }
+    if (first && !statsHaveData(key, set)) return;
+    card.hidden = false;
+    chartSets[key] = set;
+    const empty = !statsHaveData(key, set);
+    showChartEmpty(card, empty);
+    if (!empty) renderStats(key, set);
+}
+
+// The packets a node sent or, an observer, heard, by type: a bar for each
+// hour of the latest day, or for each day.
+async function loadPacketHistogram(first = false) {
+    const card = document.getElementById("packet_histogram_container");
+    const fetchCounts = async days => {
+        const url = new URL(`/api/v1/nodes/${encodeURIComponent(node.public_key)}/packet_counts`, location.origin);
+        url.searchParams.set("since", String(sinceUs(days)));
+        if (node.observer) url.searchParams.set("heard", "true");
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`packet_counts returned ${res.status}`);
+        return (await res.json()).counts || [];
+    };
+    let days = chartDays("packet_histogram");
+    let counts = await fetchCounts(days);
+    if (first && !counts.length && days < 30) {
+        days = 30;
+        setChartDays("packet_histogram", days);
+        counts = await fetchCounts(days);
+    }
+    if (first && !counts.length) return;
+    card.hidden = false;
+    showChartEmpty(card, !counts.length);
+    if (!counts.length) return;
+
+    const HOUR = 3600000;
+    const hourly = days === 1;
+    const dayKey = d =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const keys = [];
+    const labels = [];
+    if (hourly) {
+        const latest = Math.floor(Date.now() / HOUR) * HOUR;
+        for (let i = 23; i >= 0; i--) {
+            const start = latest - i * HOUR;
+            keys.push(String(start));
+            labels.push(new Date(start).toLocaleTimeString(MeshI18n.language, {hour: "2-digit", minute: "2-digit"}));
+        }
+    } else {
+        for (let i = days - 1; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            keys.push(dayKey(d));
+            labels.push(d.toLocaleDateString(MeshI18n.language, {month: "short", day: "numeric"}));
+        }
+    }
+    const bucketOf = hourUs => {
+        const ms = hourUs / 1000;
+        return hourly ? String(Math.floor(ms / HOUR) * HOUR) : dayKey(new Date(ms));
+    };
+    const byType = {};
+    for (const row of counts) {
+        const bucket = bucketOf(row.hour_us);
+        byType[row.type] ??= {};
+        byType[row.type][bucket] = (byType[row.type][bucket] || 0) + row.packets;
+    }
+    // In the order the types come in, as everywhere else.
+    const order = type => (TYPES.indexOf(type) + 1) || TYPES.length + 1;
+    const types = Object.keys(byType).sort((a, b) => order(a) - order(b));
+    chartSets.packet_histogram = {keys, labels, types, byType};
+    drawChart(document.getElementById("chart_packet_histogram"), {
+        animation: false,
+        tooltip: {trigger: "axis"},
+        legend: {textStyle: {color: "#64748b"}},
+        xAxis: {type: "category", data: labels, axisLabel: {color: "#64748b"}},
+        yAxis: {type: "value", axisLabel: {color: "#64748b"}},
+        series: types.map(type => ({
+            name: type,
+            type: "bar",
+            stack: "total",
+            barMaxWidth: 42,
+            itemStyle: {color: TYPE_COLORS[type] || "#888"},
+            data: keys.map(key => byType[type][key] || 0),
+        })),
+    });
+}
+
+function exportChartCsv(key) {
+    const set = chartSets[key];
+    if (!set) return;
+    const time = i => new Date(set.ts[i]).toISOString();
+    let rows;
+    if (key === "packet_histogram") {
+        rows = [[MeshI18n.t("Time"), ...set.types]];
+        set.keys.forEach((bucket, i) =>
+            rows.push([set.labels[i], ...set.types.map(type => set.byType[type][bucket] || 0)]));
+    } else if (key === "battery_voltage") {
+        rows = [[MeshI18n.t("Time"), MeshI18n.t("Voltage")]];
+        set.ts.forEach((_, i) => rows.push([time(i), set.voltage[i]]));
+    } else if (key === "air_channel") {
+        rows = [[MeshI18n.t("Time"), MeshI18n.t("Air Util Tx"), MeshI18n.t("Air Util Rx")]];
+        set.ts.forEach((_, i) => rows.push([time(i), set.tx[i], set.rx[i]]));
+    } else {
+        rows = [[MeshI18n.t("Time"), MeshI18n.t("Noise floor"), MeshI18n.t("Receive errors per hour")]];
+        set.ts.forEach((_, i) => rows.push([time(i), set.noise[i], set.errors[i]]));
+    }
+    downloadCsv(rows, `${key}-${node.public_key.slice(0, 8)}.csv`);
+}
+
+async function loadCharts() {
+    const settle = key => () =>
+        document.querySelector(`#${key}_container .chart-loading`)?.remove();
+    const failed = key => error => {
+        console.error(error);
+        document.getElementById(`${key}_container`).hidden = true;
+    };
+    // An observer's own figures only for an observer; the packets for all.
+    const stats = node.observer ? ["battery_voltage", "air_channel", "radio"] : [];
+    if (node.observer) {
+        document.getElementById("packet_histogram_title").textContent = MeshI18n.t("Packets heard by type");
+    }
+    await Promise.all([
+        ...stats.map(key => loadStats(key, true).catch(failed(key)).finally(settle(key))),
+        loadPacketHistogram(true).catch(failed("packet_histogram")).finally(settle("packet_histogram")),
+    ]);
+    initChartPeriods({packet_histogram: () => loadPacketHistogram()}, loadStats);
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     try {
         const res = await fetch(`/api/v1/nodes/${encodeURIComponent(key)}`);
@@ -364,6 +689,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (entries.some(entry => entry.isIntersecting)) loadMorePackets();
     }, {rootMargin: "400px 0px"}).observe(document.getElementById("packet-load-more"));
     loadPackets();
+    loadCharts();
 });
 </script>
 {% endblock %}
