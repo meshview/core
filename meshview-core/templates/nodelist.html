@@ -41,7 +41,8 @@
     .mesh-nodelist-page:has(#node-list .is-cards) .search-field { flex:1 1 260px; order:0; }
     .mesh-nodelist-page:has(#node-list .is-cards) .sort-control { flex:0 0 230px; order:1; }
     .mesh-nodelist-page:has(#node-list .is-cards) .filter-panel { display:flex; flex:1 1 100%; flex-wrap:wrap; align-items:center; gap:8px; order:2; }
-    .mesh-nodelist-page:has(#node-list .is-cards) .filter-panel > select { flex:1 1 150px; }
+    /* The type, the only select here where Meshview has four: as wide as it needs. */
+    .mesh-nodelist-page:has(#node-list .is-cards) .filter-panel > select { flex:0 1 auto; }
     .mesh-nodelist-page:has(#node-list .is-cards) .filter-panel .days-active { margin-left:4px; }
 }
 #node-list th { cursor:pointer; }
@@ -69,10 +70,23 @@
     .filter-panel.is-open { display:flex; }
     .filter-container .filter-panel > select { flex:1 1 calc(50% - 4px); min-width:0; }
     .filter-panel .days-active { margin-left:0; }
+    /* "Active" and its days take the whole line but for the button to clear
+       them. */
+    .filter-panel .filter-footer { flex:1 1 100%; min-width:0; }
+    .filter-panel .days-active { flex:1 1 auto; min-width:0; }
+    .filter-panel .days-active select { flex:1 1 auto; min-width:0; }
 }
 .days-active { white-space:nowrap; display:inline-flex; align-items:center; gap:8px; margin:0 0 0 4px; font-size:13px; color:var(--mesh-muted); }
 .days-active select { width:auto; }
 .clear-btn { flex-shrink:0; }
+/* "Clear filters" in words, or, on the narrowest phones, only its icon, so that
+   it stays on the line of "active" and the days in any language. */
+.clear-btn svg { display:none; }
+@media(max-width:450px) {
+    .mesh-data-page .mesh-content .clear-btn { width:var(--mesh-control); padding:0; }
+    .clear-btn svg { display:block; }
+    .clear-btn .mesh-button-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
 /* The search, with its magnifier inside. */
 .search-field { position:relative; display:flex; align-items:center; flex:0 1 280px; }
 .search-field svg { position:absolute; left:11px; width:17px; height:17px; color:var(--mesh-muted); pointer-events:none; }
@@ -163,9 +177,7 @@
         </select>
     </label>
 
-    <button type="button" class="clear-btn mesh-button is-ghost" id="clear-btn" data-translate-lang="clear_filters">
-        Clear Filters
-    </button>
+    <button type="button" class="clear-btn mesh-button is-ghost" id="clear-btn" title="{{ "Clear Filters" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h12v2.172a2 2 0 0 1 -.586 1.414l-3.914 3.914m-.5 3.5v4l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227"/><path d="M3 3l18 18"/></svg><span class="mesh-button-label" data-translate-lang="clear_filters">{{ "Clear Filters" | tr }}</span></button>
     </div>
     </div>
 </div>
