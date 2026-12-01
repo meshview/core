@@ -1,6 +1,6 @@
 /* The visitor's preferences, kept in this browser and applied before the page
-   paints: the theme (light, dark, or the system's), the accent (blue, green,
-   amber, tile, violet or graphite), the maps' (the page's, light or dark), their
+   paints: the theme (light, dark, or the system's), the accent (tile, the
+   default, blue, green, amber, violet or graphite), the maps' (the page's, light or dark), their
    type (PNG tiles or vector) and colours (their own, the default; gray, black
    and white or plain; vivid, on vector maps) and the style (soft, the default,
    or technical), as data-theme, data-accent, data-map-theme, data-map-type,
@@ -10,7 +10,9 @@
     const root = document.documentElement;
     const THEME_KEY = 'meshview-theme';
     const ACCENT_KEY = 'meshview-accent';
-    const ACCENTS = ['blue', 'green', 'amber', 'tile', 'violet', 'graphite'];
+    // Tile first, and the default: Core's own, red as a core is, apart from
+    // Meshview's blue.
+    const ACCENTS = ['tile', 'blue', 'green', 'amber', 'violet', 'graphite'];
     const MAP_KEY = 'meshview-map-theme';
     const MAP_TYPE_KEY = 'meshview-map-type';
     const MAP_COLORS_KEY = 'meshview-map-colors';
@@ -26,7 +28,7 @@
     let theme = read(THEME_KEY);
     if (!['light', 'dark'].includes(theme)) theme = null;
     let accent = read(ACCENT_KEY);
-    if (!ACCENTS.includes(accent)) accent = 'blue';
+    if (!ACCENTS.includes(accent)) accent = 'tile';
     let mapTheme = read(MAP_KEY);
     if (!['light', 'dark'].includes(mapTheme)) mapTheme = null;
     let mapType = read(MAP_TYPE_KEY) === 'vector' ? 'vector' : 'png';
@@ -313,7 +315,7 @@
         theme = read(THEME_KEY);
         if (!['light', 'dark'].includes(theme)) theme = null;
         accent = read(ACCENT_KEY);
-        if (!ACCENTS.includes(accent)) accent = 'blue';
+        if (!ACCENTS.includes(accent)) accent = 'tile';
         mapTheme = read(MAP_KEY);
         if (!['light', 'dark'].includes(mapTheme)) mapTheme = null;
         mapType = read(MAP_TYPE_KEY) === 'vector' ? 'vector' : 'png';

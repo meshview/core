@@ -1,7 +1,7 @@
 /* Meshview's own stylesheet: the theme, a reset, and what every page shares.
    The theme is two attributes on <html>, set by theme.js before the page paints:
-   data-theme (light or dark) and data-accent (blue, the default, green, amber,
-   tile, violet or graphite); each accent also tints the neutrals its way.
+   data-theme (light or dark) and data-accent (tile, the default, set by theme.js,
+   blue, which :root holds, green, amber, violet or graphite); each accent also tints the neutrals its way.
    data-map-theme (light or dark) and data-map-colors (gray, or none) only
    darken and grey the maps' PNG tiles (see map-vector.js), and data-style
    (soft or technical, at the end) changes only the shapes and the type.
