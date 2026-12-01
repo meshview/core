@@ -26,6 +26,8 @@ hmac = "0.12"
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 # Only for the level sqlx logs slow statements at.
 log = "0.4"
+# The ITS Irregular Terrain Model, for the coverage a node is predicted to have.
+longley-rice = "0.1"
 # TLS through rustls, but with no crypto provider chosen here: its default is
 # aws-lc, which wants cmake and a C toolchain to cross compile. `ring` is chosen
 # below instead, as tocata does.

@@ -78,6 +78,8 @@ async fn the_packets_are_answered_as_read() {
         .map(|count| count["packets"].as_i64().unwrap())
         .sum();
     assert_eq!(sent, 2);
+    // A point a bearing, every 5°, around it.
+    assert_eq!(nodes[14]["perimeter"].as_array().unwrap().len(), 72);
     // Its adverts are signed in 1970: a clock never set, and nothing else.
     assert_eq!(
         nodes[13]["checks"],

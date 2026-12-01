@@ -410,6 +410,8 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
         }
     }
     answers.push(checks);
+    // Its predicted coverage, around its advert's position.
+    answers.push(get(format!("/api/v1/nodes/{repeater}/coverage")).await);
     answers
 }
 

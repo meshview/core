@@ -319,6 +319,13 @@ pub async fn observer_stats(
     .context("reading an observer's statistics")
 }
 
+pub async fn observer_frequencies(pool: &PgPool) -> Result<Vec<f64>> {
+    sqlx::query_scalar("SELECT freq_mhz FROM observer WHERE freq_mhz IS NOT NULL")
+        .fetch_all(pool)
+        .await
+        .context("reading the observers' frequencies")
+}
+
 pub async fn latest_advert(pool: &PgPool, public_key: &[u8]) -> Result<Option<(Vec<u8>, i64)>> {
     sqlx::query_as(
         "SELECT raw, first_seen_us FROM packet \

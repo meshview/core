@@ -43,8 +43,26 @@
 .mesh-node-page .card-table.is-cards .c-id { grid-area:id; }
 .node-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
 .node-actions[hidden] { display:none; }
+.mesh-data-page .mesh-content .node-actions > [hidden] { display:none; }
+.mesh-data-page .mesh-content #toggleCoverageBtn[aria-pressed="true"] { background:var(--mesh-primary); color:var(--mesh-surface); }
+/* Coverage and its help button read as one split button. */
+.node-action-group { display:inline-flex; }
+.mesh-data-page .mesh-content .node-action-group > button:first-child { border-top-right-radius:0; border-bottom-right-radius:0; }
+.mesh-data-page .mesh-content .node-help-btn { display:inline-flex; align-items:center; justify-content:center; width:36px; padding:0; border-left:0; border-top-left-radius:0; border-bottom-left-radius:0; font-size:16px; }
+.mesh-data-page .mesh-content .mesh-dialog-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:0; background:transparent; color:var(--mesh-muted); font-size:18px; }
+.mesh-data-page .mesh-content .mesh-dialog-close:hover { background:var(--mesh-soft); color:var(--mesh-text); }
+.mesh-dialog-body { overflow:auto; padding:16px 22px 22px; font-size:14px; line-height:1.6; }
+.mesh-dialog-body h3 { margin:18px 0 6px; font-size:15px; font-weight:650; }
+.mesh-dialog-body h4 { margin:16px 0 4px; font-size:14px; font-weight:650; color:var(--mesh-primary); }
+.mesh-dialog-body > :first-child { margin-top:0; }
+.mesh-dialog-body p { margin:0 0 10px; }
+.mesh-dialog-body ul { margin:0 0 10px; padding-left:20px; }
+.mesh-dialog-body code { padding:1px 5px; border-radius:4px; background:var(--mesh-soft); color:var(--mesh-text); font-size:12.5px; }
 .node-action-note { display:flex; align-items:center; gap:6px; margin:-6px 0 14px; color:var(--mesh-muted); font-size:13px; }
 .node-action-note[hidden] { display:none; }
+.node-action-note.is-warning { color:#9a5b00; }
+[data-theme="dark"] .node-action-note.is-warning { color:#f1d38a; }
+.node-actions .label-narrow { display:none; }
 .mesh-data-page .copied { background:#e8f5ee; color:#187346; }
 :is(.node-actions,.data-actions) .label-short { display:none; }
 #qrModal { display:none; position:fixed; inset:0; background:#17263c99; z-index:9999; align-items:center; justify-content:center; padding:16px; }
@@ -70,11 +88,18 @@
 [data-theme="dark"] .node-checks-list .is-warning .ti { color:#f1d38a; }
 .node-checks-list strong { color:var(--mesh-text); font-weight:600; }
 .node-checks-list span { color:var(--mesh-muted); }
+@media(max-width:380px) {
+    .node-actions .label-wide { display:none; }
+    .node-actions .label-narrow { display:inline; }
+}
 @media(max-width:1199px) { .node-info { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:700px) {
     .node-info { grid-template-columns:minmax(0,1fr); gap:10px; }
     #node-packets { gap:8px; }
     .node-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+    .node-actions > :last-child:nth-child(odd) { grid-column:span 2; }
+    .node-actions > .node-action-group { display:flex; min-width:0; }
+    .mesh-data-page .mesh-content .node-action-group > button:first-child { flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:0; white-space:nowrap; }
     .mesh-data-page .mesh-content .node-actions > button { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:0; white-space:nowrap; }
     :is(.node-actions,.data-actions) .label-long { display:none; }
     :is(.node-actions,.data-actions) .label-short { display:inline; }
@@ -87,15 +112,34 @@
 <div class="container">
 <header class="data-heading is-compact"><div class="data-title"><h1><span id="nodeLabel">{{ "Node details" | tr }}</span></h1></div><div class="data-actions"><a class="mesh-button" href="/nodelist">{{ "All nodes" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div></header>
 
-    <!-- Sharing it as a contact, in the URL the MeshCore app takes. -->
+    <!-- Sharing it as a contact, in the URL the MeshCore app takes, and its
+         predicted coverage. -->
     <div class="node-actions" id="nodeActions" hidden>
-        <button type="button" class="mesh-button" id="copyUrlBtn">
+        <button type="button" class="mesh-button" id="copyUrlBtn" hidden>
             <span class="ti ti-copy" aria-hidden="true"></span> <span class="label-long">{{ "Copy Import URL" | tr }}</span><span class="label-short">{{ "Copy URL" | tr }}</span>
         </button>
-        <button type="button" class="mesh-button" id="showQrBtn">
+        <button type="button" class="mesh-button" id="showQrBtn" hidden>
             <span class="ti ti-qrcode" aria-hidden="true"></span> <span class="label-long">{{ "Show QR Code" | tr }}</span><span class="label-short">{{ "QR code" | tr }}</span>
         </button>
+        <span class="node-action-group" id="coverageGroup" hidden>
+            <button type="button" class="mesh-button" id="toggleCoverageBtn" aria-pressed="false">
+                <span class="ti ti-broadcast" aria-hidden="true"></span> <span class="label-wide">{{ "Predicted coverage" | tr }}</span><span class="label-narrow">{{ "Coverage" | tr }}</span>
+            </button>
+            <button type="button" id="coverageHelpBtn" class="mesh-button node-help-btn" aria-haspopup="dialog" aria-controls="coverage-help" aria-label="{{ "Coverage help" | tr }}" title="{{ "Coverage help" | tr }}">
+                <span class="ti ti-help-circle" aria-hidden="true"></span>
+            </button>
+        </span>
     </div>
+    <p class="node-action-note is-warning" id="coverageNote" hidden><span class="ti ti-info-circle" aria-hidden="true"></span> <span id="coverageNoteText"></span></p>
+
+    <!-- Coverage help: coverage-help.html, in a dialog. -->
+    <dialog id="coverage-help" class="mesh-dialog" aria-labelledby="coverage-help-title">
+        <div class="mesh-dialog-header">
+            <h2 id="coverage-help-title">{{ "Coverage help" | tr }}</h2>
+            <button type="button" class="mesh-dialog-close" aria-label="{{ "Close" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="mesh-dialog-body">{% include "coverage-help.html" %}</div>
+    </dialog>
     <p class="node-action-note" id="qrUnavailable" hidden><span class="ti ti-info-circle" aria-hidden="true"></span> <span>{{ "No advert heard from this node yet, so it cannot be shared as a contact." | tr }}</span></p>
 
     <div id="node-info" class="node-info">
@@ -278,6 +322,7 @@
 <script>
 const key = decodeURIComponent(location.pathname.split("/").pop()).toLowerCase();
 let node = null;
+let nodeMap = null;
 let shownPackets = [];
 
 const yesNo = value => value == null ? "—" : value ? MeshI18n.t("Yes") : MeshI18n.t("No");
@@ -342,7 +387,7 @@ function fillInfo() {
     if (lat != null && lon != null) {
         const mapDiv = document.getElementById("map");
         mapDiv.hidden = false;
-        const map = L.map("map");
+        const map = nodeMap = L.map("map");
         meshTileLayer().addTo(map);
         const icon = L.divIcon({
             html: `<div class="map-dot${node.lat == null ? " is-said" : ""}"></div>`,
@@ -538,8 +583,57 @@ function setUpSharing() {
         const params = new URLSearchParams({name: node.name, public_key: node.public_key, type});
         contactUrl = `meshcore://contact/add?${params}`;
     }
-    document.getElementById("nodeActions").hidden = !contactUrl;
+    document.getElementById("copyUrlBtn").hidden = !contactUrl;
+    document.getElementById("showQrBtn").hidden = !contactUrl;
     document.getElementById("qrUnavailable").hidden = !!contactUrl;
+    // A prediction is for what stays put where it is: a repeater, a room
+    // server, an observer.
+    const placed = nodeMap != null;
+    const fixed = ["repeater", "room"].includes(node.type) || !!node.observer;
+    document.getElementById("coverageGroup").hidden = !(placed && fixed);
+    const actions = document.getElementById("nodeActions");
+    actions.hidden = [...actions.children].every(child => child.hidden);
+}
+
+/* ======================================================
+   PREDICTED COVERAGE
+   ====================================================== */
+let coverageLayer = null;
+
+function setCoverageNote(text) {
+    document.getElementById("coverageNoteText").textContent = text || "";
+    document.getElementById("coverageNote").hidden = !text;
+}
+
+async function toggleCoverage() {
+    const button = document.getElementById("toggleCoverageBtn");
+    if (coverageLayer) {
+        nodeMap.removeLayer(coverageLayer);
+        coverageLayer = null;
+        button.setAttribute("aria-pressed", "false");
+        return;
+    }
+    setCoverageNote("");
+    button.setAttribute("aria-busy", "true");
+    try {
+        const res = await fetch(`/api/v1/nodes/${encodeURIComponent(node.public_key)}/coverage?mode=perimeter`);
+        const data = res.ok ? await res.json() : null;
+        if (!data?.perimeter || data.perimeter.length < 3) {
+            setCoverageNote(MeshI18n.t("Unable to compute the predicted coverage."));
+            return;
+        }
+        coverageLayer = L.polygon(data.perimeter, {
+            color: "#6f42c1", weight: 2, opacity: 0.7,
+            fillColor: "#000000", fillOpacity: 0.10,
+        }).addTo(nodeMap);
+        nodeMap.fitBounds(coverageLayer.getBounds(), {padding: [20, 20]});
+        button.setAttribute("aria-pressed", "true");
+    } catch (err) {
+        console.error("Coverage request failed", err);
+        setCoverageNote(MeshI18n.t("Unable to compute the predicted coverage."));
+    } finally {
+        button.removeAttribute("aria-busy");
+    }
 }
 
 // A button says it copied for a while, then goes back to what it said.
@@ -889,6 +983,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("copyQrBtn").addEventListener("click", e => copyContactUrl(e.currentTarget));
     document.getElementById("showQrBtn").addEventListener("click", showQrCode);
     document.getElementById("qrClose").addEventListener("click", closeQrModal);
+    document.getElementById("toggleCoverageBtn").addEventListener("click", toggleCoverage);
+    const help = document.getElementById("coverage-help");
+    document.getElementById("coverageHelpBtn").addEventListener("click", () => help.showModal());
+    help.querySelector(".mesh-dialog-close").addEventListener("click", () => help.close());
+    // A click on the backdrop lands on the dialog element itself.
+    help.addEventListener("click", event => { if (event.target === help) help.close(); });
     // An observer's packets are also those it heard; another node's, only what it sent.
     const kind = document.getElementById("packet_kind");
     kind.hidden = !node.observer;

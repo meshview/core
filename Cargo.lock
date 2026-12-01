@@ -1267,6 +1267,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "longley-rice"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca0bdb74322e2473fceb3a34a0c07d1b4ef4b2d63065b694223501a413495545"
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1313,6 +1319,7 @@ dependencies = [
  "http-body-util",
  "jiff",
  "log",
+ "longley-rice",
  "regex",
  "rumqttc",
  "rust-embed",

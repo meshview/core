@@ -68,6 +68,25 @@ impl Params {
         }
     }
 
+    /// A number parameter: absent or empty is `default`, and one that is not
+    /// a finite number within `low` and `high`, ends included, is refused.
+    pub fn number(&self, name: &str, default: f64, low: f64, high: f64) -> Result<f64, ApiError> {
+        let raw = match self.get(name) {
+            None | Some("") => return Ok(default),
+            Some(raw) => raw,
+        };
+        let value: f64 = raw
+            .trim()
+            .parse()
+            .map_err(|_| ApiError::bad_request(format!("{name} must be a number")))?;
+        if !value.is_finite() || !(low..=high).contains(&value) {
+            return Err(ApiError::bad_request(format!(
+                "{name} must be between {low} and {high}"
+            )));
+        }
+        Ok(value)
+    }
+
     /// A text parameter, with an empty value taken as none: a filter on
     /// nothing filters nothing.
     pub fn text(&self, name: &str) -> Option<&str> {

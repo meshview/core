@@ -268,6 +268,11 @@ impl Reader {
         on!(self, flood_adverts(public_key, since_us))
     }
 
+    /// The frequencies, in MHz, the observers say they listen on.
+    pub async fn observer_frequencies(&self) -> Result<Vec<f64>> {
+        on!(self, observer_frequencies())
+    }
+
     /// The nodes with these public keys.
     pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
         on!(self, nodes_by_key(keys))
