@@ -231,9 +231,8 @@ a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--me
     :is(.mesh-dashboard,.mesh-map-only) :is(.mesh-explorer,.mesh-map-panel) { position:absolute; inset:0; }
     #map-wrapper,#map { height:100%; }
 
-    .mesh-dashboard { --side:352px; --top:118px; --bottom:296px; }
+    .mesh-dashboard { --side:352px; --top:26px; --bottom:296px; }
     .mesh-dashboard:has(.mesh-traffic.is-folded) { --bottom:84px; }
-    .mesh-dashboard .mesh-metrics { position:absolute; z-index:1000; top:16px; left:var(--side); right:16px; }
     .mesh-dashboard .mesh-node-panel { position:absolute; z-index:1000; top:16px; left:16px; bottom:16px; width:320px; }
     .mesh-dashboard .mesh-node-panel:has(.mesh-node-browser-body[hidden]) { bottom:auto; }
     .mesh-dashboard .mesh-traffic { position:absolute; z-index:1000; left:var(--side); right:16px; bottom:16px; height:264px; }
@@ -332,22 +331,6 @@ html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
 {% block body %}
 {% if dashboard %}
 <h1 class="visually-hidden">{{ "Mesh overview" | tr }}</h1>
-<section class="mesh-metrics mesh-float" aria-label="{{ "Network summary" | tr }}">
-    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v8M16 4.5v7M12 5v16M8 5.5v5M4 6v4M20 8h-16"/></svg></span><strong id="metric-nodes">—</strong><span class="mesh-metric-name">{{ "Recent nodes" | tr }}</span><small>{{ "Seen in the last 3 days" | tr }}</small></div></div>
-    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8l4 -16l3 8h4"/></svg></span><strong id="metric-active">—</strong><span class="mesh-metric-name">{{ "Active nodes" | tr }}</span><small>{{ "Seen in the last 24 hours" | tr }}</small></div></div>
-    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2zM17 17v.01M13 17v.01M15 13v-2M11.75 8.75a4 4 0 0 1 6.5 0M8.5 6.5a8 8 0 0 1 13 0"/></svg></span><strong id="metric-observers">—</strong><span class="mesh-metric-name">{{ "Observers" | tr }}</span><small>{{ "Among recent nodes" | tr }}</small></div></div>
-    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9l-8 4.5l-8 -4.5v-9l8 -4.5M12 12l8 -4.5M12 12v9M12 12l-8 -4.5"/></svg></span><strong id="metric-packets">—</strong><span class="mesh-metric-name">{{ "Packets" | tr }}</span><small id="metric-status" role="status" aria-busy="true">{{ "Loading network totals…" | tr }}</small></div></div>
-</section>
-<script>
-// Over the map, the figures' height, which grows when a caption wraps, decides
-// where the map's controls and the room for fitting it start.
-(() => {
-    const strip = document.querySelector(".mesh-metrics");
-    const set = () => document.body.style.setProperty("--top", `${strip.offsetHeight + 28}px`);
-    new ResizeObserver(set).observe(strip);
-    set();
-})();
-</script>
 {% else %}
 <h1 class="visually-hidden">{{ "Network map" | tr }}</h1>
 {% endif %}
