@@ -1,6 +1,7 @@
 # The names the MeshCore firmware gives a node until it is named: ADVERT_NAME
 # in its examples and in the build flags of its variants, and NONAME. Taken
-# from github.com/meshcore-dev/MeshCore at 75b04ef (2026-11-14); a companion
+# from github.com/meshcore-dev/MeshCore, its dev branch at 74f996b
+# (2026-12-01), which holds main's and the boards on their way; a companion
 # built with none is named after its key instead, which is checked apart.
 E22 Repeater
 EORA_S3-1262 Repeater
@@ -26,6 +27,8 @@ Heltec R8 Sensor
 Heltec RC32 Repeater
 Heltec RC32 Room
 Heltec RC32 Sensor
+Heltec RC52 Repeater
+Heltec RC52 Room
 Heltec Repeater
 Heltec Room
 Heltec Sensor
@@ -73,6 +76,9 @@ Nano G2 Room
 Nibble Repeater
 Nibble Room
 NONAME
+Nucleo WL55JC Repeater
+Nucleo WL55JC Room
+Pico2W Repeater
 PicoW Repeater
 ProMicro Repeater
 ProMicro Room
@@ -114,6 +120,7 @@ T3S3-1262 Repeater
 T3S3-1262 Room
 T3S3-1276 Repeater
 T3S3-1276 Room
+T3 STM32 Repeater
 T-Beam 1W ESPNow Bridge
 T-Beam 1W Repeater
 T-Beam 1W Room
@@ -164,6 +171,7 @@ WHY2025 Badge Repeater
 wio-e5-mini Repeater
 wio-e5-mini Sensor
 WIO-E5 Repeater
+WioTrackerL1 Eink Repeater
 WioTrackerL1 Repeater
 WioTrackerL1 Room
 WM1110 Repeater
