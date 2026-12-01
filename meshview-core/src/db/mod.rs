@@ -222,6 +222,16 @@ impl Reader {
         on!(self, nodes_in_range(&from, to.as_deref()))
     }
 
+    /// The nodes matching a query, a page of them, and how many match in all.
+    pub async fn node_list(&self, query: &NodeQuery) -> Result<(i64, Vec<NodeListRow>)> {
+        on!(self, node_list(query))
+    }
+
+    /// How many nodes of each type there are among those seen since `since_us`.
+    pub async fn node_types(&self, since_us: Option<i64>) -> Result<Vec<(Option<i64>, i64)>> {
+        on!(self, node_types(since_us))
+    }
+
     /// The nodes with these public keys.
     pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
         on!(self, nodes_by_key(keys))
@@ -283,6 +293,79 @@ pub struct Sighting {
     pub snr: Option<f64>,
     pub rssi: Option<i64>,
     pub score: Option<i64>,
+}
+
+/// What to list of the nodes.
+#[derive(Debug, Clone, Default)]
+pub struct NodeQuery {
+    /// Only those seen since this time.
+    pub since_us: Option<i64>,
+    pub node_type: Option<i64>,
+    /// A piece of the name, in any case, or the start of the public key in hex.
+    pub search: Option<String>,
+    /// Only these, by public key.
+    pub keys: Option<Vec<Vec<u8>>>,
+    pub sort: NodeSort,
+    pub descending: bool,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+/// What nodes can be listed by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NodeSort {
+    #[default]
+    Name,
+    Type,
+    Lat,
+    Lon,
+    Observer,
+    LastSeen,
+    PublicKey,
+}
+
+impl NodeSort {
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "name" => Self::Name,
+            "type" => Self::Type,
+            "lat" => Self::Lat,
+            "lon" => Self::Lon,
+            "is_observer" => Self::Observer,
+            "last_seen_us" => Self::LastSeen,
+            "public_key" => Self::PublicKey,
+            _ => return None,
+        })
+    }
+
+    /// The column of the listing it sorts by.
+    pub fn column(self) -> &'static str {
+        match self {
+            Self::Name => "lower(n.name)",
+            Self::Type => "n.node_type",
+            Self::Lat => "n.lat",
+            Self::Lon => "n.lon",
+            Self::Observer => "n.is_observer",
+            Self::LastSeen => "n.last_seen_us",
+            Self::PublicKey => "n.public_key",
+        }
+    }
+}
+
+/// A node in the list.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct NodeListRow {
+    pub public_key: Vec<u8>,
+    pub node_type: Option<i64>,
+    pub name: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    /// 1 when it publishes what it hears.
+    pub is_observer: i64,
+    pub first_seen_us: i64,
+    /// The latest of its last advert, and, an observer, its last status and
+    /// packet.
+    pub last_seen_us: i64,
 }
 
 /// A node, as the pages name it.

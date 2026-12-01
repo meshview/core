@@ -29,6 +29,8 @@ log = "0.4"
 # TLS through rustls, but with no crypto provider chosen here: its default is
 # aws-lc, which wants cmake and a C toolchain to cross compile. `ring` is chosen
 # below instead, as tocata does.
+# To search names literally, in any case, with sqlx's REGEXP on SQLite.
+regex = "1"
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider", "websocket", "proxy"] }
 rust-embed = { version = "8", features = ["mime-guess"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }

@@ -365,6 +365,24 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     packets.sort_by_key(|packet| packet["id"].as_str().unwrap().to_string());
     answers.sort_by_key(|packet| packet["id"].as_str().unwrap().to_string());
     answers.insert(0, untimed(json!(packets)));
+    // The nodes, in every order and by each filter.
+    for query in [
+        "sort=public_key",
+        "sort=-name",
+        "sort=last_seen_us&limit=1&offset=1",
+        "search=monte",
+        "search=MONTE",
+        "type=repeater",
+        "keys=00,ff",
+    ] {
+        let mut nodes = get(format!("/api/v1/nodes?{query}")).await;
+        if query.starts_with("sort=last_seen") {
+            // Which comes second by time is whichever was stored second.
+            nodes["nodes"] = json!(nodes["nodes"].as_array().unwrap().len());
+        }
+        answers.push(untimed(nodes));
+    }
+    answers.push(get("/api/v1/nodes/facets".into()).await);
     answers
 }
 

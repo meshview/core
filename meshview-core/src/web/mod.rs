@@ -82,6 +82,7 @@ const SCALAR_HTML: &str = r#"<!doctype html>
     tags(
         (name = "health", description = "Whether the process can serve"),
         (name = "meta", description = "What is answering"),
+        (name = "nodes", description = "The nodes of the mesh"),
         (name = "packets", description = "The packets, and who heard them"),
     ),
 )]

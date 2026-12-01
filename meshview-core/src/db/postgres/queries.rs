@@ -3,7 +3,7 @@
 
 //! The read queries, in PostgreSQL's dialect.
 
-use crate::db::{JobRun, NodeRow, PacketQuery, PacketRow, Sighting};
+use crate::db::{JobRun, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow, Sighting};
 use anyhow::{Context, Result};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
@@ -142,4 +142,113 @@ pub async fn nodes_by_key(pool: &PgPool, keys: &[Vec<u8>]) -> Result<Vec<NodeRow
         .fetch_all(pool)
         .await
         .context("reading nodes")
+}
+
+/// The nodes as listed: each with whether it is an observer and when it was
+/// last heard of, by its adverts or, an observer, by what it publishes. An
+/// observer whose advert has not been heard goes by what it says of itself.
+const NODE_LIST: &str = "SELECT * FROM (SELECT node.public_key, \
+     CAST(node.node_type AS BIGINT) AS node_type, \
+     COALESCE(node.name, observer.name) AS name, \
+     CASE WHEN node.lat IS NOT NULL THEN node.lat ELSE observer.lat END AS lat, \
+     CASE WHEN node.lat IS NOT NULL THEN node.lon ELSE observer.lon END AS lon, \
+     CAST(CASE WHEN observer.node_id IS NULL THEN 0 ELSE 1 END AS BIGINT) AS is_observer, \
+     node.first_seen_us, \
+     GREATEST(COALESCE(node.last_advert_us, 0), COALESCE(observer.last_status_us, 0), \
+              COALESCE(observer.last_packet_us, 0)) AS last_seen_us \
+     FROM node LEFT JOIN observer ON observer.node_id = node.id) AS n WHERE 1 = 1";
+
+fn push_node_filter(sql: &mut QueryBuilder<Postgres>, query: &NodeQuery) {
+    if let Some(since) = query.since_us {
+        sql.push(" AND n.last_seen_us >= ").push_bind(since);
+    }
+    if let Some(node_type) = query.node_type {
+        sql.push(" AND n.node_type = ").push_bind(node_type);
+    }
+    if let Some(keys) = &query.keys {
+        if keys.is_empty() {
+            // None at all matches nothing.
+            sql.push(" AND 1 = 0");
+        } else {
+            sql.push(" AND n.public_key IN (");
+            let mut list = sql.separated(", ");
+            for key in keys {
+                list.push_bind(key.clone());
+            }
+            sql.push(")");
+        }
+    }
+    if let Some(search) = &query.search {
+        sql.push(" AND (");
+        sql.push("n.name ILIKE '%' || ")
+            .push_bind(like_literal(search.trim()))
+            .push(" || '%' ESCAPE '/'");
+        // The start of a public key, written in hex.
+        let hex = search.trim();
+        if let Some(prefix) = crate::meshcore::from_hex(hex).filter(|bytes| !bytes.is_empty()) {
+            let (from, to) = crate::db::key_range(&prefix);
+            sql.push(" OR (n.public_key >= ").push_bind(from);
+            if let Some(to) = to {
+                sql.push(" AND n.public_key < ").push_bind(to);
+            }
+            sql.push(")");
+        }
+        sql.push(")");
+    }
+}
+
+pub async fn node_list(pool: &PgPool, query: &NodeQuery) -> Result<(i64, Vec<NodeListRow>)> {
+    let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM (");
+    count.push(NODE_LIST);
+    push_node_filter(&mut count, query);
+    count.push(") AS matching");
+    let total = count
+        .build_query_scalar()
+        .fetch_one(pool)
+        .await
+        .context("counting nodes")?;
+
+    let mut sql = QueryBuilder::<Postgres>::new(NODE_LIST);
+    push_node_filter(&mut sql, query);
+    let column = query.sort.column();
+    let direction = if query.descending { "DESC" } else { "ASC" };
+    // Those without the value last, whichever the direction, then by key, so
+    // that pages never overlap.
+    sql.push(format!(
+        " ORDER BY ({column} IS NULL), {column} {direction}, n.public_key LIMIT "
+    ))
+    .push_bind(query.limit)
+    .push(" OFFSET ")
+    .push_bind(query.offset);
+    let nodes = sql
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("listing nodes")?;
+    Ok((total, nodes))
+}
+
+pub async fn node_types(pool: &PgPool, since_us: Option<i64>) -> Result<Vec<(Option<i64>, i64)>> {
+    let mut sql = QueryBuilder::<Postgres>::new("SELECT n.node_type, count(*) FROM (");
+    sql.push(NODE_LIST);
+    if let Some(since) = since_us {
+        sql.push(" AND n.last_seen_us >= ").push_bind(since);
+    }
+    sql.push(") AS n GROUP BY n.node_type ORDER BY n.node_type");
+    sql.build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("counting the nodes by type")
+}
+
+/// `text` with LIKE's wildcards, and the escape itself, escaped with `/`.
+fn like_literal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '/' | '%' | '_') {
+            out.push('/');
+        }
+        out.push(c);
+    }
+    out
 }

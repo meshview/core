@@ -8,6 +8,7 @@ pub mod params;
 
 mod health;
 pub(crate) mod lang;
+mod nodes;
 mod packets;
 pub(crate) mod site_config;
 pub mod version;
@@ -25,6 +26,8 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(lang::lang))
         .routes(routes!(packets::packets))
         .routes(routes!(packets::packet))
+        .routes(routes!(nodes::nodes))
+        .routes(routes!(nodes::facets))
 }
 
 /// The routes outside any version, at their own full paths.

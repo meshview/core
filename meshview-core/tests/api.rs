@@ -20,7 +20,43 @@ async fn the_packets_are_answered_as_read() {
     let answers = common::mesh::api_answers(pool.clone().into()).await;
     let list = answers[0].as_array().unwrap();
     assert_eq!(list.len(), 7);
-    assert_eq!(answers.len(), 8);
+    let (answers, nodes) = answers.split_at(8);
+
+    // Two observers and the repeater; the observer that said its name, by it.
+    let all = &nodes[0];
+    assert_eq!(all["total"], 3);
+    let names: Vec<_> = nodes[1]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|node| node["name"].clone())
+        .collect();
+    assert_eq!(
+        names,
+        [json!("Test Observer"), json!("Monte Faro"), json!(null)]
+    );
+    assert_eq!(nodes[2]["total"], 3);
+    assert_eq!(nodes[2]["nodes"], 1);
+    // In any case.
+    assert_eq!(nodes[3]["total"], 1);
+    assert_eq!(nodes[3], nodes[4]);
+    assert_eq!(nodes[3]["nodes"][0]["type"], "repeater");
+    assert_eq!(nodes[3]["nodes"][0]["lat"], 42.2);
+    assert_eq!(nodes[5]["total"], 1);
+    assert_eq!(nodes[6]["total"], 0);
+    assert_eq!(
+        nodes[7]["facets"]["type"],
+        json!([{"value": "repeater", "count": 1}])
+    );
+    assert!(
+        all["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|node| node["is_observer"] == true)
+            .count()
+            == 2
+    );
 
     // The advert, heard three times by two observers, along two paths.
     let advert = answers[1..]
