@@ -172,8 +172,9 @@ async fn wait_until(job: &str, at: TimeOfDay) {
 }
 
 /// Deletes what is older than `days_to_keep`: the packets first heard before
-/// the cutoff, with their sightings and their messages, and the observers'
-/// statistics. All in one transaction, then optionally a VACUUM.
+/// the cutoff, with their sightings and their messages, the links of the
+/// hours before it, and the observers' statistics. All in one transaction,
+/// then optionally a VACUUM.
 ///
 /// What is not deleted, whatever its age: the nodes, whose last advert's
 /// timestamp is what refuses an old advert played again; the advert each node
@@ -192,6 +193,7 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             "text_message": null,
             "packet_seen": null,
             "packet": null,
+            "link_hour": null,
             "observer_stats": null,
         },
     });
@@ -220,6 +222,7 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             ("text_message", TEXT_MESSAGES),
             ("packet_seen", SIGHTINGS),
             ("packet", PACKETS),
+            ("link_hour", "DELETE FROM link_hour WHERE hour_us < ?"),
             (
                 "observer_stats",
                 "DELETE FROM observer_stats WHERE time_us < ?",

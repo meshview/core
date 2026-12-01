@@ -76,6 +76,29 @@ CREATE TABLE packet_seen (
 CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id);
 CREATE INDEX idx_packet_seen_observer_id_rx_time_us ON packet_seen (observer_id, rx_time_us);
 
+-- The links between nodes that paths show: two hops one after the other in a
+-- flooded packet's path, the first sent it and the second heard it, with an
+-- advert's signer before the first hop and the observer after the last. Each
+-- hop as it came, the prefix of a key or, when known, the whole key; which
+-- nodes the prefixes stand for is worked out when they are shown. Links of
+-- two one-byte prefixes are not kept: a byte names no node for sure. Fed as
+-- packets are heard, by the hour, each packet once a link however many
+-- observers heard it; the SNR is that of the last link, as its observer gave it.
+CREATE TABLE link_hour (
+	from_hop BLOB NOT NULL,
+	to_hop BLOB NOT NULL,
+	hour_us BIGINT NOT NULL,
+	packets INTEGER NOT NULL,
+	snr_sum REAL NOT NULL,
+	snr_count INTEGER NOT NULL,
+	snr_max REAL,
+	last_us BIGINT NOT NULL,
+	PRIMARY KEY (from_hop, hour_us, to_hop)
+);
+CREATE INDEX idx_link_hour_to_hop_hour_us ON link_hour (to_hop, hour_us);
+-- For the links of the whole mesh in a period, and the cleanup.
+CREATE INDEX idx_link_hour_hour_us ON link_hour (hour_us);
+
 -- An observer: a node that publishes what it hears. What it says of itself in
 -- its status is kept as it says it, and is nobody's word but its own.
 CREATE TABLE observer (

@@ -36,10 +36,11 @@ async fn cleanup_deletes_what_is_older_than_the_days_kept() {
     assert_eq!(details["rows_deleted"]["packet_seen"], 3);
     assert_eq!(details["rows_deleted"]["packet"], 2);
     assert_eq!(details["rows_deleted"]["observer_stats"], 1);
+    assert_eq!(details["rows_deleted"]["link_hour"], 1);
     assert_eq!(details["vacuum_completed"], true);
     // 2, recent, and 3, the advert the node was taken from, which stays as
     // long as the node does; and the nodes, all of them.
-    assert_eq!(left(&Pool::from(&pool)).await, [2, 3, 2, 1, 1, 2]);
+    assert_eq!(left(&Pool::from(&pool)).await, [2, 3, 2, 1, 1, 2, 1]);
     // The search index goes with the messages.
     assert_eq!(
         count(

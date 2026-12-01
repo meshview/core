@@ -51,6 +51,20 @@ CREATE TABLE packet_seen (
 CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id);
 CREATE INDEX idx_packet_seen_observer_id_rx_time_us ON packet_seen (observer_id, rx_time_us);
 
+CREATE TABLE link_hour (
+	from_hop BYTEA NOT NULL,
+	to_hop BYTEA NOT NULL,
+	hour_us BIGINT NOT NULL,
+	packets INTEGER NOT NULL,
+	snr_sum DOUBLE PRECISION NOT NULL,
+	snr_count INTEGER NOT NULL,
+	snr_max DOUBLE PRECISION,
+	last_us BIGINT NOT NULL,
+	PRIMARY KEY (from_hop, hour_us, to_hop)
+);
+CREATE INDEX idx_link_hour_to_hop_hour_us ON link_hour (to_hop, hour_us);
+CREATE INDEX idx_link_hour_hour_us ON link_hour (hour_us);
+
 CREATE TABLE observer (
 	node_id BIGINT NOT NULL REFERENCES node (id),
 	region TEXT NOT NULL,

@@ -273,15 +273,10 @@ impl Reader {
         on!(self, observer_frequencies())
     }
 
-    /// How flooded packets since a time were heard where a node may be in
-    /// them: through a path with its first byte in it, by it as an observer,
-    /// or sent by it.
-    pub async fn path_sightings(
-        &self,
-        public_key: &[u8],
-        since_us: i64,
-    ) -> Result<Vec<PathSighting>> {
-        on!(self, path_sightings(public_key, since_us))
+    /// The links since a time with one of these hops at either end, each
+    /// pair once with its figures added up.
+    pub async fn links_of(&self, hops: &[Vec<u8>], since_us: i64) -> Result<Vec<LinkRow>> {
+        on!(self, links_of(hops, since_us))
     }
 
     /// The latest flooded adverts a node sent, latest first.
@@ -469,17 +464,17 @@ pub struct StatsRow {
     pub recv_errors: Option<i64>,
 }
 
-/// A flooded packet heard through a path, by an observer.
+/// A link between two hops, as paths show it: the first sent, the second
+/// heard. A hop is a prefix of a key, or a whole key.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
-pub struct PathSighting {
-    pub packet_id: i64,
-    pub path: Vec<u8>,
-    pub path_hash_size: i64,
-    pub observer_key: Vec<u8>,
-    pub snr: Option<f64>,
-    pub rx_time_us: i64,
-    /// Who sent it, when it is proven: an advert's signer.
-    pub from_key: Option<Vec<u8>>,
+pub struct LinkRow {
+    pub from_hop: Vec<u8>,
+    pub to_hop: Vec<u8>,
+    pub packets: i64,
+    pub snr_sum: f64,
+    pub snr_count: i64,
+    pub snr_max: Option<f64>,
+    pub last_us: i64,
 }
 
 /// How many packets of a type in an hour.

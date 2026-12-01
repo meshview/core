@@ -4,8 +4,8 @@
 //! The read queries, in SQLite's dialect.
 
 use crate::db::{
-    HourCount, JobRun, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow,
-    PathSighting, Sighting, StatsRow,
+    HourCount, JobRun, LinkRow, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery,
+    PacketRow, Sighting, StatsRow,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -316,33 +316,32 @@ pub async fn observer_stats(
     .context("reading an observer's statistics")
 }
 
-pub async fn path_sightings(
-    pool: &SqlitePool,
-    public_key: &[u8],
-    since_us: i64,
-) -> Result<Vec<PathSighting>> {
-    let flooded = [Route::TransportFlood as i16, Route::Flood as i16];
-    sqlx::query_as(
-        "SELECT packet.id AS packet_id, packet_seen.path, \
-         CAST(packet_seen.path_hash_size AS BIGINT) AS path_hash_size, \
-         observer.public_key AS observer_key, CAST(packet_seen.snr AS DOUBLE PRECISION) AS snr, \
-         packet_seen.rx_time_us, sender.public_key AS from_key \
-         FROM packet JOIN packet_seen ON packet_seen.packet_id = packet.id \
-         JOIN node AS observer ON observer.id = packet_seen.observer_id \
-         LEFT JOIN node AS sender ON sender.id = packet.from_node_id \
-         WHERE packet.first_seen_us >= ?1 AND packet.route_type IN (?4, ?5) \
-         AND packet.payload_type <> ?6 \
-         AND (instr(packet_seen.path, ?2) > 0 OR observer.public_key = ?3 OR sender.public_key = ?3)",
-    )
-    .bind(since_us)
-    .bind(public_key[..1].to_vec())
-    .bind(public_key.to_vec())
-    .bind(flooded[0])
-    .bind(flooded[1])
-    .bind(i16::from(meshcore::payload_type::TRACE))
-    .fetch_all(pool)
-    .await
-    .context("reading the paths a node may be in")
+pub async fn links_of(pool: &SqlitePool, hops: &[Vec<u8>], since_us: i64) -> Result<Vec<LinkRow>> {
+    if hops.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut sql = QueryBuilder::<Sqlite>::new(
+        "SELECT from_hop, to_hop, CAST(sum(packets) AS BIGINT) AS packets, \
+         CAST(sum(snr_sum) AS DOUBLE PRECISION) AS snr_sum, \
+         CAST(sum(snr_count) AS BIGINT) AS snr_count, \
+         CAST(max(snr_max) AS DOUBLE PRECISION) AS snr_max, max(last_us) AS last_us \
+         FROM link_hour WHERE hour_us >= ",
+    );
+    sql.push_bind(since_us);
+    for (i, column) in ["from_hop", "to_hop"].into_iter().enumerate() {
+        sql.push(if i == 0 { " AND (" } else { " OR " });
+        sql.push(column).push(" IN (");
+        let mut list = sql.separated(", ");
+        for hop in hops {
+            list.push_bind(hop.clone());
+        }
+        sql.push(")");
+    }
+    sql.push(") GROUP BY from_hop, to_hop");
+    sql.build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("reading a node's links")
 }
 
 pub async fn latest_flood_adverts(

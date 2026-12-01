@@ -24,7 +24,7 @@ use crate::db::write::{self, Arg, Tx};
 use crate::meshcore::{self, ChannelSecret, Packet, payload_type};
 use anyhow::{Context, Result};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use tracing::{debug, info, warn};
 
@@ -44,6 +44,13 @@ const MAX_TEXT: usize = 100;
 /// is a second transmission, which cannot come sooner than the first takes on
 /// the air; the same message published twice comes with the same signal.
 const DUPLICATE_WINDOW: Duration = Duration::from_secs(5);
+
+/// How long the links a packet showed are remembered, so that each counts it
+/// once however many observers hear it: its copies come within seconds, a
+/// minute at most along the longest floods.
+const LINK_WINDOW: Duration = Duration::from_secs(600);
+
+const HOUR_US: i64 = 3_600_000_000;
 
 /// What happened to a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +100,17 @@ pub struct Store {
     /// The copies lately stored: by observer and bytes, their signal and when.
     recent: HashMap<(i64, Vec<u8>), (Signal, Instant)>,
     last_pruned: Instant,
+    /// The packets lately heard: the links counted for each, and its signer.
+    links: HashMap<i64, Links>,
+    links_pruned: Instant,
+}
+
+/// What is remembered of a packet lately heard, for its links.
+struct Links {
+    counted: HashSet<(Vec<u8>, Vec<u8>)>,
+    /// An advert's signer, known from its first copy.
+    signer: Option<[u8; 32]>,
+    at: Instant,
 }
 
 /// How well an observer heard a packet, in its own words.
@@ -176,6 +194,8 @@ impl Store {
             stats_every_us: i64::from(config.ingest.observer_stats_minutes) * 60_000_000,
             recent: HashMap::new(),
             last_pruned: Instant::now(),
+            links: HashMap::new(),
+            links_pruned: Instant::now(),
         })
     }
 
@@ -300,12 +320,19 @@ impl Store {
         // What a packet says is taken once, the first time it is heard: later
         // copies say the same, and an advert's would look like itself played
         // again.
+        let mut signer = None;
         if new {
             match packet.payload_type() {
-                payload_type::ADVERT => self.advert(&mut tx, id, packet.payload, now).await?,
+                payload_type::ADVERT => {
+                    signer = self.advert(&mut tx, id, packet.payload, now).await?;
+                }
                 payload_type::GRP_TXT => self.group_text(&mut tx, id, packet.payload, now).await?,
                 _ => {}
             }
+        }
+        if packet.route().is_flood() && packet.payload_type() != payload_type::TRACE {
+            self.links(&mut tx, id, &packet, signer, public_key, signal.snr, now)
+                .await?;
         }
         tx.commit().await?;
 
@@ -337,19 +364,19 @@ impl Store {
     }
 
     /// An advert: the node's name, type and position, if its signature holds
-    /// and it is newer than the last one taken.
+    /// and it is newer than the last one taken. Its signer, if it holds.
     async fn advert(
         &mut self,
         tx: &mut Tx<'_>,
         packet_id: i64,
         payload: &[u8],
         now: i64,
-    ) -> Result<()> {
+    ) -> Result<Option<[u8; 32]>> {
         let advert = match meshcore::advert(payload) {
             Ok(advert) => advert,
             Err(e) => {
                 debug!("{e}, not taken");
-                return Ok(());
+                return Ok(None);
             }
         };
         let node = self.node(tx, advert.public_key, now).await?;
@@ -375,7 +402,7 @@ impl Store {
                 "an advert of {} older than the last one taken, as one played again",
                 meshcore::to_hex(&advert.public_key[..4])
             );
-            return Ok(());
+            return Ok(Some(advert.public_key));
         }
         let name = advert.name.as_deref().map(clean);
         tx.execute(
@@ -394,6 +421,84 @@ impl Store {
         )
         .await
         .context("updating the node from its advert")?;
+        Ok(Some(advert.public_key))
+    }
+
+    /// The links a flooded packet's path shows, counted by the hour: each pair
+    /// of hops one after the other, after its signer when it is an advert and
+    /// before the observer that heard it. A packet counts once a link however
+    /// many observers hear it; the SNR is the observer's, of the last link.
+    #[allow(clippy::too_many_arguments)]
+    async fn links(
+        &mut self,
+        tx: &mut Tx<'_>,
+        packet_id: i64,
+        packet: &Packet<'_>,
+        signer: Option<[u8; 32]>,
+        observer: [u8; 32],
+        snr: Option<f64>,
+        now: i64,
+    ) -> Result<()> {
+        let at = Instant::now();
+        if at.duration_since(self.links_pruned) > LINK_WINDOW {
+            self.links
+                .retain(|_, links| at.duration_since(links.at) < LINK_WINDOW);
+            self.links_pruned = at;
+        }
+        let memory = self.links.entry(packet_id).or_insert_with(|| Links {
+            counted: HashSet::new(),
+            signer: None,
+            at,
+        });
+        memory.signer = memory.signer.or(signer);
+
+        let size = packet.path_hash_size().max(1);
+        let hops: Vec<Vec<u8>> = memory
+            .signer
+            .map(|key| key.to_vec())
+            .into_iter()
+            .chain(packet.path.chunks(size).map(<[u8]>::to_vec))
+            .chain([observer.to_vec()])
+            .collect();
+        let last = hops.len().saturating_sub(2);
+        let hour_us = now / HOUR_US * HOUR_US;
+        for (i, pair) in hops.windows(2).enumerate() {
+            let (sent, heard) = (&pair[0], &pair[1]);
+            // A byte names no node for sure, nor does a hop that is itself.
+            if (sent.len() == 1 && heard.len() == 1) || sent == heard {
+                continue;
+            }
+            let first = memory.counted.insert((sent.clone(), heard.clone()));
+            let snr = snr.filter(|_| i == last);
+            if !first && snr.is_none() {
+                continue;
+            }
+            tx.execute(
+                "INSERT INTO link_hour (from_hop, to_hop, hour_us, packets, snr_sum, snr_count, \
+                 snr_max, last_us) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+                 ON CONFLICT (from_hop, to_hop, hour_us) DO UPDATE SET \
+                 packets = link_hour.packets + excluded.packets, \
+                 snr_sum = link_hour.snr_sum + excluded.snr_sum, \
+                 snr_count = link_hour.snr_count + excluded.snr_count, \
+                 snr_max = CASE WHEN link_hour.snr_max IS NULL \
+                 OR excluded.snr_max > link_hour.snr_max THEN excluded.snr_max \
+                 ELSE link_hour.snr_max END, \
+                 last_us = CASE WHEN excluded.last_us > link_hour.last_us \
+                 THEN excluded.last_us ELSE link_hour.last_us END",
+                &[
+                    Arg::Bytes(sent),
+                    Arg::Bytes(heard),
+                    Arg::Int(hour_us),
+                    Arg::Int(i64::from(first)),
+                    Arg::OptReal(Some(snr.unwrap_or(0.0))),
+                    Arg::Int(i64::from(snr.is_some())),
+                    Arg::OptReal(snr),
+                    Arg::Int(now),
+                ],
+            )
+            .await
+            .context("counting a link")?;
+        }
         Ok(())
     }
 

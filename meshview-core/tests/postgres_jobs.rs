@@ -42,7 +42,7 @@ async fn the_cleanup_does_the_same_on_either_database() {
     let on_postgres = run_cleanup(&pg).await;
 
     assert_eq!(on_sqlite, on_postgres);
-    assert_eq!(on_postgres.1, [2, 3, 2, 1, 1, 2]);
+    assert_eq!(on_postgres.1, [2, 3, 2, 1, 1, 2, 1]);
 
     // The runs are recorded where the health check reads them.
     let run = Reader::new(pg.clone())

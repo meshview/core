@@ -94,9 +94,11 @@ async fn the_packets_are_answered_as_read() {
     let neighbours = nodes[16]["neighbours"].as_array().unwrap();
     assert_eq!(neighbours.len(), 3);
     assert!(neighbours.iter().all(|entry| entry["hears_it"] == 1));
-    assert_eq!(
-        neighbours[2]["node"]["public_key"],
-        common::mesh::public_hex(&common::mesh::key(2)).to_lowercase()
+    let straight = common::mesh::public_hex(&common::mesh::key(2)).to_lowercase();
+    assert!(
+        neighbours
+            .iter()
+            .any(|entry| entry["node"]["public_key"] == straight.as_str())
     );
     // Its two adverts: the first observer heard both after a hop, the other
     // one straight.

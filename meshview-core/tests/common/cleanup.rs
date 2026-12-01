@@ -79,12 +79,23 @@ pub async fn fill(pool: &Pool) {
             &[Arg::Int(at)],
         )
         .await;
+        run(
+            "INSERT INTO link_hour (from_hop, to_hop, hour_us, packets, snr_sum, snr_count, \
+             last_us) VALUES (?, ?, ?, 1, 0, 0, ?)",
+            &[
+                Arg::Bytes(&[0xc1, 0x4f]),
+                Arg::Bytes(&[0xaa, 0xaa]),
+                Arg::Int(at),
+                Arg::Int(at),
+            ],
+        )
+        .await;
     }
     tx.commit().await.unwrap();
 }
 
 /// What is left: the packets by id, then how many sightings, messages,
-/// statistics and nodes.
+/// statistics, nodes and links.
 pub async fn left(pool: &Pool) -> Vec<i64> {
     let mut out = write::integers(pool, "SELECT id FROM packet ORDER BY id", &[])
         .await
@@ -94,6 +105,7 @@ pub async fn left(pool: &Pool) -> Vec<i64> {
         "SELECT count(*) FROM text_message",
         "SELECT count(*) FROM observer_stats",
         "SELECT count(*) FROM node",
+        "SELECT count(*) FROM link_hour",
     ] {
         out.extend(write::integers(pool, sql, &[]).await.unwrap());
     }
