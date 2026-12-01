@@ -170,6 +170,29 @@ function described(pkt) {
     case "ACK":
         if (d.crc) payload = MeshI18n.t("Acknowledges {crc}", {crc: d.crc});
         break;
+    case "CONTROL":
+        // Discovery goes zero hop: to the nodes in range, which answer it.
+        if (d.discover === "request") {
+            to = MeshI18n.h("Nodes in range");
+            const types = (d.types || []).map(type => MeshI18n.t(NODE_TYPES[type] || type)).join(", ");
+            payload = [
+                MeshI18n.t("Discovery request {tag}", {tag: d.tag}),
+                types && MeshI18n.t("Asks for {types}", {types}),
+                d.since && MeshI18n.t("Only nodes changed since {time}", {time: formatDateTime(d.since * 1e6)}),
+                d.prefix_only && MeshI18n.t("Answers with key prefixes only"),
+            ].filter(Boolean).join("\n");
+        } else if (d.discover === "response") {
+            const key = d.node.public_key;
+            from = key.length === 64
+                ? `<a href="/node/${encodeURIComponent(key)}">${escapeHtml(d.node.name || key.slice(0, 8))}</a> ${mono(key.slice(0, 8))}`
+                : mono(key);
+            payload = [
+                MeshI18n.t("Discovery answer {tag}", {tag: d.tag}),
+                MeshI18n.t(NODE_TYPES[d.node.type] || d.node.type),
+                MeshI18n.t("Heard the request at {snr} dB", {snr: decimal(d.snr)}),
+            ].join("\n");
+        }
+        break;
     case "TRACE":
         if (d.route) {
             payload = [

@@ -64,6 +64,22 @@ function what(pkt) {
     case "ACK":
         if (!d.crc) break;
         return `<span class="what-muted">${MeshI18n.h("Acknowledges")}</span> <span class="what-hash">${escapeHtml(d.crc)}</span>`;
+    case "CONTROL":
+        if (d.discover === "request") {
+            const types = (d.types || []).map(type => MeshI18n.h(NODE_TYPES[type] || type)).join(", ");
+            return `<span class="what-muted">${MeshI18n.h("Discovery request")}</span>${types ? ` · ${types}` : ""}`;
+        }
+        if (d.discover === "response") {
+            const key = d.node.public_key;
+            // Only a whole key names a node; a prefix may be several.
+            const who = key.length === 64
+                ? `<a href="/node/${encodeURIComponent(key)}">${escapeHtml(d.node.name || shortKey(key))}</a>`
+                : `<span class="what-hash">${escapeHtml(shortKey(key))}</span>`;
+            const snr = Number(d.snr).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+            return `${who} <span class="what-muted">· ${MeshI18n.h(NODE_TYPES[d.node.type] || d.node.type)}
+                · ${MeshI18n.h("heard the request at {snr} dB", {snr})}</span>`;
+        }
+        break;
     case "TRACE":
         if (!d.route) break;
         return `<span class="what-hash">${d.route.map(escapeHtml).join(" → ") || "—"}</span>`;

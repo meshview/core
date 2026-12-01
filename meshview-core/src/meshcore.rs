@@ -163,8 +163,39 @@ pub enum Clear {
         flags: u8,
         hashes: Vec<Vec<u8>>,
     },
+    /// CONTROL: a node discovery request, sent to the nodes in range only
+    /// (zero hop) by a companion or a repeater asking who is around.
+    DiscoverRequest {
+        /// The node types asked for, a bit for each (`1 << type`).
+        types: u8,
+        /// The answers are to carry only the first 8 bytes of each key.
+        prefix_only: bool,
+        /// The number the answers repeat, to be told apart from others'.
+        tag: u32,
+        /// Only nodes whose settings changed since this time are to answer,
+        /// in seconds since the epoch; 0, or missing, is any.
+        since: u32,
+    },
+    /// CONTROL: a node's answer to a discovery request, zero hop as well.
+    DiscoverResponse {
+        node_type: u8,
+        /// The signal the request was heard with, in quarters of a dB.
+        snr: i8,
+        tag: u32,
+        /// The node's whole public key, or its first 8 bytes.
+        key: Vec<u8>,
+    },
+    /// CONTROL of a kind not understood: its first byte.
+    Control { kind: u8 },
     /// Nothing in the clear, or not understood.
     Opaque,
+}
+
+/// The kinds of CONTROL payload, the upper four bits of its first byte
+/// (`CTL_TYPE_*` in the firmware's examples/simple_repeater/MyMesh.cpp).
+pub mod control {
+    pub const DISCOVER_REQ: u8 = 0x80;
+    pub const DISCOVER_RESP: u8 = 0x90;
 }
 
 /// The plain part of a payload of type `code`.
@@ -197,7 +228,33 @@ pub fn clear(code: u8, payload: &[u8]) -> Clear {
                 hashes: payload[9..].chunks(size).map(<[u8]>::to_vec).collect(),
             }
         }
+        payload_type::CONTROL if !payload.is_empty() => discovery(payload),
         _ => Clear::Opaque,
+    }
+}
+
+/// A CONTROL payload, as the firmware's `onControlDataRecv` reads it: at
+/// least 6 bytes for either kind of discovery; a request's `since` is optional.
+fn discovery(payload: &[u8]) -> Clear {
+    let kind = payload[0] & 0xF0;
+    let tag = |p: &[u8]| u32::from_le_bytes(p[2..6].try_into().unwrap());
+    match kind {
+        control::DISCOVER_REQ if payload.len() >= 6 => Clear::DiscoverRequest {
+            types: payload[1],
+            prefix_only: payload[0] & 1 != 0,
+            tag: tag(payload),
+            since: payload
+                .get(6..10)
+                .map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap())),
+        },
+        // The key is cut at 8 bytes, a prefix, or at 32, the whole key.
+        control::DISCOVER_RESP if payload.len() >= 6 + 8 => Clear::DiscoverResponse {
+            node_type: payload[0] & 0x0F,
+            snr: payload[1] as i8,
+            tag: tag(payload),
+            key: payload[6..payload.len().min(6 + PUBLIC_KEY_SIZE)].to_vec(),
+        },
+        _ => Clear::Control { kind: payload[0] },
     }
 }
 
@@ -708,6 +765,58 @@ mod tests {
             }
         );
         assert_eq!(clear(payload_type::REQ, &[0xab]), Clear::Opaque);
+    }
+
+    #[test]
+    fn a_discovery_is_read_as_the_firmware_writes_it() {
+        // sendNodeDiscoverReq: repeaters asked for, a tag, since 0.
+        let request = [0x80, 1 << node_type::REPEATER, 4, 3, 2, 1, 0, 0, 0, 0];
+        assert_eq!(
+            clear(payload_type::CONTROL, &request),
+            Clear::DiscoverRequest {
+                types: 1 << node_type::REPEATER,
+                prefix_only: false,
+                tag: 0x0102_0304,
+                since: 0
+            }
+        );
+        // From an app, without its since and with prefix_only.
+        assert_eq!(
+            clear(payload_type::CONTROL, &[0x81, 0x1e, 1, 0, 0, 0]),
+            Clear::DiscoverRequest {
+                types: 0x1e,
+                prefix_only: true,
+                tag: 1,
+                since: 0
+            }
+        );
+        // A repeater's answer: heard at -6.25 dB, its whole key.
+        let mut response = vec![0x90 | node_type::REPEATER, (-25i8) as u8, 4, 3, 2, 1];
+        response.extend([0xaa; PUBLIC_KEY_SIZE]);
+        assert_eq!(
+            clear(payload_type::CONTROL, &response),
+            Clear::DiscoverResponse {
+                node_type: node_type::REPEATER,
+                snr: -25,
+                tag: 0x0102_0304,
+                key: vec![0xaa; PUBLIC_KEY_SIZE]
+            }
+        );
+        // Asked for a prefix only.
+        response.truncate(6 + 8);
+        let Clear::DiscoverResponse { key, .. } = clear(payload_type::CONTROL, &response) else {
+            panic!("not an answer")
+        };
+        assert_eq!(key, vec![0xaa; 8]);
+        // Too short, or of a kind not known.
+        assert_eq!(
+            clear(payload_type::CONTROL, &[0x80, 4]),
+            Clear::Control { kind: 0x80 }
+        );
+        assert_eq!(
+            clear(payload_type::CONTROL, &[0xa0, 1, 2]),
+            Clear::Control { kind: 0xa0 }
+        );
     }
 
     #[test]

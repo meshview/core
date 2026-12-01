@@ -9,8 +9,8 @@
 
 use super::error::{ApiError, ErrorBody};
 use super::params::Params;
-use crate::db::{NodeRow, PacketQuery, PacketRow, Sighting};
-use crate::meshcore::{self, Clear, Packet, payload_type, to_hex};
+use crate::db::{NodeRow, PacketQuery, PacketRow, Reader, Sighting};
+use crate::meshcore::{self, Clear, Packet, node_type, payload_type, to_hex};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -174,15 +174,46 @@ pub async fn packets(
         .then(|| rows.last().map(|row| row.first_seen_us))
         .flatten();
     let latest_time_us = rows.first().map(|row| row.first_seen_us);
-    let packets = rows
+    let mut packets: Vec<Value> = rows
         .iter()
         .map(|row| listed(row, by_packet.get(&row.id).map_or(&[][..], Vec::as_slice)))
         .collect();
+    name_discovered(db, &mut packets).await.map_err(failed)?;
     Ok(Json(Packets {
         packets,
         latest_time_us,
         next_before,
     }))
+}
+
+/// The names of the nodes that answered a discovery with their whole key, of
+/// those known, all in one query. The answer is not signed, so it makes no
+/// node and proves nothing sent: it only names the node it says.
+async fn name_discovered(db: &Reader, packets: &mut [Value]) -> anyhow::Result<()> {
+    let key_of = |packet: &Value| {
+        let decoded = &packet["decoded"];
+        (decoded["discover"] == "response")
+            .then(|| decoded["node"]["public_key"].as_str())
+            .flatten()
+            .and_then(meshcore::from_hex)
+            .filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
+    };
+    let keys: Vec<Vec<u8>> = packets.iter().filter_map(key_of).collect();
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let names: HashMap<Vec<u8>, String> = db
+        .nodes_by_key(&keys)
+        .await?
+        .into_iter()
+        .filter_map(|node| Some((node.public_key, node.name?)))
+        .collect();
+    for packet in packets.iter_mut() {
+        if let Some(name) = key_of(packet).and_then(|key| names.get(&key)) {
+            packet["decoded"]["node"]["name"] = json!(name);
+        }
+    }
+    Ok(())
 }
 
 /// A packet in a list.
@@ -269,8 +300,50 @@ fn decoded(packet: &Packet, row: &PacketRow) -> Value {
             // Each hop so far puts its signal where a flood puts its hash.
             "snr": packet.path.iter().map(|&b| f64::from(b as i8) / 4.0).collect::<Vec<_>>(),
         }),
+        Clear::DiscoverRequest {
+            types,
+            prefix_only,
+            tag,
+            since,
+        } => json!({
+            "discover": "request",
+            "tag": format!("{tag:08x}"),
+            "types": asked_types(types),
+            "prefix_only": prefix_only,
+            "since": (since > 0).then_some(since),
+        }),
+        Clear::DiscoverResponse {
+            node_type,
+            snr,
+            tag,
+            key,
+        } => json!({
+            "discover": "response",
+            "tag": format!("{tag:08x}"),
+            "node": {
+                "public_key": to_hex(&key),
+                "type": meshcore::node_type_name(node_type),
+            },
+            "snr": f64::from(snr) / 4.0,
+        }),
+        Clear::Control { kind } => json!({"kind": format!("{kind:02x}")}),
         Clear::Opaque => json!({}),
     }
+}
+
+/// The node types a discovery asks for, by name, from its bit for each.
+fn asked_types(bits: u8) -> Vec<&'static str> {
+    let codes = [
+        node_type::CHAT,
+        node_type::REPEATER,
+        node_type::ROOM,
+        node_type::SENSOR,
+    ];
+    codes
+        .into_iter()
+        .filter(|code| bits & (1 << code) != 0)
+        .map(meshcore::node_type_name)
+        .collect()
 }
 
 /// A node, as an answer names it.
@@ -345,6 +418,9 @@ pub async fn packet(
     }
 
     let mut answer = listed(&row, &sightings);
+    name_discovered(db, std::slice::from_mut(&mut answer))
+        .await
+        .map_err(failed)?;
     answer["raw"] = json!(to_hex(&row.raw));
     if let Some(packet) = &parsed {
         answer["version"] = json!(packet.payload_version());
