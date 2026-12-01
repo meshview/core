@@ -263,8 +263,10 @@ a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--me
     /* The type first and the status at the end, so that "live" does not show twice, one above the other. */
     .mesh-traffic-tools select { order:-1; margin-left:0; }
     .mesh-traffic-tools .live-status { margin-left:auto; }
-    .mesh-traffic-fold:disabled { color:inherit; cursor:default; }
-    .mesh-traffic-fold:disabled svg { display:none; }
+    /* Folded, as the node list above it: its title and, beside it, how live
+       it is; the rest waits for it to open. */
+    .mesh-traffic.is-folded .mesh-traffic-tools { order:0; flex:0 0 auto; flex-basis:auto; }
+    .mesh-traffic.is-folded :is(.mesh-traffic-actions,.mesh-traffic-tools select) { display:none; }
     .map-filter { height:30px; padding:0 10px 0 8px; font-size:12.5px; }
 }
 
@@ -472,8 +474,9 @@ html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
     <p class="mesh-traffic-note">{{ "Latest 30 packets · expand the arrow to see what each carries · follow a packet for its details." | tr }}</p>
 </section>
 <script>
-// The live traffic folds down to its heading over the map, and stays so in this
-// browser; stacked under the map it is always open.
+// The live traffic folds down to its heading: over the map, as this browser
+// left it; stacked under the map, as the node list there, folded on every
+// visit, for the map and the filters to come first.
 (() => {
     const KEY = "meshview-home-traffic-folded";
     const stacked = matchMedia("(max-width:1199px)");
@@ -481,16 +484,23 @@ html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
     const fold = document.getElementById("map-traffic-fold");
     let folded = false;
     try { folded = localStorage.getItem(KEY) === "1"; } catch {}
+    let stackedFolded = true;
     const apply = () => {
-        const shut = folded && !stacked.matches;
+        const shut = stacked.matches ? stackedFolded : folded;
         section.classList.toggle("is-folded", shut);
         fold.setAttribute("aria-expanded", String(!shut));
-        fold.disabled = stacked.matches;
         window.map?.invalidateSize?.();
+        // The table is drawn only while it shows.
+        document.dispatchEvent(new CustomEvent("mesh:traffic-fold", { detail: shut }));
     };
     apply();
     stacked.addEventListener("change", apply);
     fold.addEventListener("click", () => {
+        if (stacked.matches) {
+            stackedFolded = !stackedFolded;
+            apply();
+            return;
+        }
         folded = !folded;
         apply();
         try { folded ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch {}

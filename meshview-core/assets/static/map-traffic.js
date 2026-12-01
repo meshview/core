@@ -13,7 +13,12 @@
 
     for (const type of TYPES) byId('map-traffic-type').add(new Option(type, type));
 
-    function renderTraffic() {
+    // Folded, the table waits: its packets keep coming, for the map's sake,
+    // and it is drawn as it opens, those that came meanwhile without the cue
+    // of a new one.
+    const folded = () => byId('mesh-traffic').classList.contains('is-folded');
+    function renderTraffic(quiet = false) {
+        if (folded()) return;
         const list = byId('map-traffic-list');
         const body = byId('map-traffic-body');
         const scrollTop = list.scrollTop;
@@ -67,7 +72,7 @@
             body.append(row, payloadRow);
             if (!displayedPackets.has(id)) {
                 displayedPackets.add(id);
-                packetArrivals.set(id, Date.now());
+                if (!quiet) packetArrivals.set(id, Date.now());
             }
             if (packetArrivals.has(id)) markNewPacketArrival(row, packetArrivals.get(id));
         }
@@ -94,6 +99,9 @@
         el.textContent = text;
         el.title = newest ? MeshI18n.t("Last packet: {time}", {time: dateText(newest)}) : '';
     }
+    document.addEventListener('mesh:traffic-fold', event => {
+        if (!event.detail && !paused) renderTraffic(true);
+    });
     document.addEventListener('mesh:traffic-status', event => {
         trafficState = event.detail; renderTrafficStatus();
         if (!paused && !packetHistory.size) renderTraffic();
