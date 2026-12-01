@@ -97,10 +97,10 @@
     .node-info { grid-template-columns:minmax(0,1fr); gap:10px; }
     #node-packets { gap:8px; }
     .node-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-    .node-actions > :last-child:nth-child(odd) { grid-column:span 2; }
+    .node-actions > .is-wide { grid-column:span 2; }
     .node-actions > .node-action-group { display:flex; min-width:0; }
     .mesh-data-page .mesh-content .node-action-group > button:first-child { flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:0; white-space:nowrap; }
-    .mesh-data-page .mesh-content .node-actions > button { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:0; white-space:nowrap; }
+    .mesh-data-page .mesh-content .node-actions > :is(button,a) { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:0; white-space:nowrap; }
     :is(.node-actions,.data-actions) .label-long { display:none; }
     :is(.node-actions,.data-actions) .label-short { display:inline; }
     #node-packets select { flex:1 1 0; min-width:0; }
@@ -121,6 +121,9 @@
         <button type="button" class="mesh-button" id="showQrBtn" hidden>
             <span class="ti ti-qrcode" aria-hidden="true"></span> <span class="label-long">{{ "Show QR Code" | tr }}</span><span class="label-short">{{ "QR code" | tr }}</span>
         </button>
+        <a class="mesh-button" id="radioBtn" href="#">
+            <span class="ti ti-antenna" aria-hidden="true"></span> <span>{{ "Radio" | tr }}</span>
+        </a>
         <span class="node-action-group" id="coverageGroup" hidden>
             <button type="button" class="mesh-button" id="toggleCoverageBtn" aria-pressed="false">
                 <span class="ti ti-broadcast" aria-hidden="true"></span> <span class="label-wide">{{ "Predicted coverage" | tr }}</span><span class="label-narrow">{{ "Coverage" | tr }}</span>
@@ -591,8 +594,13 @@ function setUpSharing() {
     const placed = nodeMap != null;
     const fixed = ["repeater", "room"].includes(node.type) || !!node.observer;
     document.getElementById("coverageGroup").hidden = !(placed && fixed);
+    document.getElementById("radioBtn").href = `/radio/${encodeURIComponent(node.public_key)}`;
     const actions = document.getElementById("nodeActions");
-    actions.hidden = [...actions.children].every(child => child.hidden);
+    const shown = [...actions.children].filter(child => !child.hidden);
+    actions.hidden = !shown.length;
+    // Two to a row on a phone: one left alone fills its row.
+    shown.forEach((child, i) =>
+        child.classList.toggle("is-wide", shown.length % 2 === 1 && i === shown.length - 1));
 }
 
 /* ======================================================

@@ -412,6 +412,16 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     answers.push(checks);
     // Its predicted coverage, around its advert's position.
     answers.push(get(format!("/api/v1/nodes/{repeater}/coverage")).await);
+    // Who the observer heard the repeater's adverts through, and who heard them.
+    answers.push(untimed(
+        get(format!("/api/v1/nodes/{observer}/neighbours")).await,
+    ));
+    answers.push(untimed(
+        get(format!("/api/v1/nodes/{repeater}/neighbours")).await,
+    ));
+    answers.push(untimed(
+        get(format!("/api/v1/nodes/{repeater}/reach")).await,
+    ));
     answers
 }
 

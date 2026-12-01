@@ -273,6 +273,22 @@ impl Reader {
         on!(self, observer_frequencies())
     }
 
+    /// How flooded packets since a time were heard where a node may be in
+    /// them: through a path with its first byte in it, by it as an observer,
+    /// or sent by it.
+    pub async fn path_sightings(
+        &self,
+        public_key: &[u8],
+        since_us: i64,
+    ) -> Result<Vec<PathSighting>> {
+        on!(self, path_sightings(public_key, since_us))
+    }
+
+    /// The latest flooded adverts a node sent, latest first.
+    pub async fn latest_flood_adverts(&self, public_key: &[u8], limit: i64) -> Result<Vec<i64>> {
+        on!(self, latest_flood_adverts(public_key, limit))
+    }
+
     /// The nodes with these public keys.
     pub async fn nodes_by_key(&self, keys: &[Vec<u8>]) -> Result<Vec<NodeRow>> {
         on!(self, nodes_by_key(keys))
@@ -451,6 +467,19 @@ pub struct StatsRow {
     pub tx_air_secs: Option<i64>,
     pub rx_air_secs: Option<i64>,
     pub recv_errors: Option<i64>,
+}
+
+/// A flooded packet heard through a path, by an observer.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct PathSighting {
+    pub packet_id: i64,
+    pub path: Vec<u8>,
+    pub path_hash_size: i64,
+    pub observer_key: Vec<u8>,
+    pub snr: Option<f64>,
+    pub rx_time_us: i64,
+    /// Who sent it, when it is proven: an advert's signer.
+    pub from_key: Option<Vec<u8>>,
 }
 
 /// How many packets of a type in an hour.

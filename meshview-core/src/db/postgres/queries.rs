@@ -5,7 +5,7 @@
 
 use crate::db::{
     HourCount, JobRun, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery, PacketRow,
-    Sighting, StatsRow,
+    PathSighting, Sighting, StatsRow,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -47,8 +47,13 @@ const PACKET_COLUMNS: &str = "SELECT packet.id, CAST(packet.payload_type AS BIGI
      LEFT JOIN text_message ON text_message.packet_id = packet.id \
      LEFT JOIN channel ON channel.id = text_message.channel_id";
 
-const NODE_COLUMNS: &str = "SELECT public_key, CAST(node_type AS BIGINT) AS node_type, name, lat, \
-     lon, last_advert_us FROM node";
+/// A node as the pages name it: an observer whose advert has not been heard
+/// goes by what it says of itself.
+const NODE_COLUMNS: &str = "SELECT node.public_key, CAST(node.node_type AS BIGINT) AS node_type, \
+     COALESCE(node.name, observer.name) AS name, \
+     CASE WHEN node.lat IS NOT NULL THEN node.lat ELSE observer.lat END AS lat, \
+     CASE WHEN node.lat IS NOT NULL THEN node.lon ELSE observer.lon END AS lon, \
+     node.last_advert_us FROM node LEFT JOIN observer ON observer.node_id = node.id";
 
 pub async fn packets(pool: &PgPool, query: &PacketQuery) -> Result<Vec<PacketRow>> {
     let mut sql = QueryBuilder::<Postgres>::new(PACKET_COLUMNS);
@@ -124,12 +129,13 @@ pub async fn sightings_of(pool: &PgPool, packet_ids: &[i64]) -> Result<Vec<Sight
 
 pub async fn nodes_in_range(pool: &PgPool, from: &[u8], to: Option<&[u8]>) -> Result<Vec<NodeRow>> {
     let mut sql = QueryBuilder::<Postgres>::new(NODE_COLUMNS);
-    sql.push(" WHERE public_key >= ").push_bind(from.to_vec());
+    sql.push(" WHERE node.public_key >= ")
+        .push_bind(from.to_vec());
     if let Some(to) = to {
-        sql.push(" AND public_key < ").push_bind(to.to_vec());
+        sql.push(" AND node.public_key < ").push_bind(to.to_vec());
     }
     // A prefix of one byte can stand for many; more than this helps nobody.
-    sql.push(" ORDER BY public_key LIMIT 32");
+    sql.push(" ORDER BY node.public_key LIMIT 32");
     sql.build_query_as()
         .fetch_all(pool)
         .await
@@ -141,7 +147,7 @@ pub async fn nodes_by_key(pool: &PgPool, keys: &[Vec<u8>]) -> Result<Vec<NodeRow
         return Ok(Vec::new());
     }
     let mut sql = QueryBuilder::<Postgres>::new(NODE_COLUMNS);
-    sql.push(" WHERE public_key IN (");
+    sql.push(" WHERE node.public_key IN (");
     let mut list = sql.separated(", ");
     for key in keys {
         list.push_bind(key.clone());
@@ -317,6 +323,56 @@ pub async fn observer_stats(
     .fetch_all(pool)
     .await
     .context("reading an observer's statistics")
+}
+
+pub async fn path_sightings(
+    pool: &PgPool,
+    public_key: &[u8],
+    since_us: i64,
+) -> Result<Vec<PathSighting>> {
+    let flooded = [Route::TransportFlood as i16, Route::Flood as i16];
+    sqlx::query_as(
+        "SELECT packet.id AS packet_id, packet_seen.path, \
+         CAST(packet_seen.path_hash_size AS BIGINT) AS path_hash_size, \
+         observer.public_key AS observer_key, CAST(packet_seen.snr AS DOUBLE PRECISION) AS snr, \
+         packet_seen.rx_time_us, sender.public_key AS from_key \
+         FROM packet JOIN packet_seen ON packet_seen.packet_id = packet.id \
+         JOIN node AS observer ON observer.id = packet_seen.observer_id \
+         LEFT JOIN node AS sender ON sender.id = packet.from_node_id \
+         WHERE packet.first_seen_us >= $1 AND packet.route_type IN ($4, $5) \
+         AND packet.payload_type <> $6 \
+         AND (position($2 in packet_seen.path) > 0 OR observer.public_key = $3 OR sender.public_key = $3)",
+    )
+    .bind(since_us)
+    .bind(public_key[..1].to_vec())
+    .bind(public_key.to_vec())
+    .bind(flooded[0])
+    .bind(flooded[1])
+    .bind(i16::from(meshcore::payload_type::TRACE))
+    .fetch_all(pool)
+    .await
+    .context("reading the paths a node may be in")
+}
+
+pub async fn latest_flood_adverts(
+    pool: &PgPool,
+    public_key: &[u8],
+    limit: i64,
+) -> Result<Vec<i64>> {
+    let flooded = [Route::TransportFlood as i16, Route::Flood as i16];
+    sqlx::query_scalar(
+        "SELECT id FROM packet \
+         WHERE from_node_id = (SELECT id FROM node WHERE public_key = $1) AND payload_type = $2 \
+         AND route_type IN ($3, $4) ORDER BY first_seen_us DESC LIMIT $5",
+    )
+    .bind(public_key.to_vec())
+    .bind(i16::from(meshcore::payload_type::ADVERT))
+    .bind(flooded[0])
+    .bind(flooded[1])
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+    .context("reading a node's latest flooded adverts")
 }
 
 pub async fn observer_frequencies(pool: &PgPool) -> Result<Vec<f64>> {

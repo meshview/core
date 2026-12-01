@@ -80,6 +80,29 @@ async fn the_packets_are_answered_as_read() {
     assert_eq!(sent, 2);
     // A point a bearing, every 5°, around it.
     assert_eq!(nodes[14]["perimeter"].as_array().unwrap().len(), 72);
+    // The observer heard the repeater's adverts from the last hops of their
+    // paths, with their SNR, each a prefix of a node not heard of.
+    let heard: Vec<&str> = nodes[15]["neighbours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["prefix"].as_str().unwrap())
+        .collect();
+    assert_eq!(heard, ["11", "c14f"]);
+    assert_eq!(nodes[15]["neighbours"][1]["snr"]["best"], 11.2);
+    // The repeater was heard by those hops and, straight, by the other observer.
+    let neighbours = nodes[16]["neighbours"].as_array().unwrap();
+    assert_eq!(neighbours.len(), 3);
+    assert!(neighbours.iter().all(|entry| entry["hears_it"] == 1));
+    assert_eq!(
+        neighbours[2]["node"]["public_key"],
+        common::mesh::public_hex(&common::mesh::key(2)).to_lowercase()
+    );
+    // Its two adverts: the first observer heard both after a hop, the other
+    // one straight.
+    assert_eq!(nodes[17]["adverts"], 2);
+    assert_eq!(nodes[17]["observers"][0]["heard"], 2);
+    assert_eq!(nodes[17]["observers"][1]["min_hops"], 0);
     // Its adverts are signed in 1970: a clock never set, and nothing else.
     assert_eq!(
         nodes[13]["checks"],

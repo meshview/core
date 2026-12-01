@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+{% block leaflet %}{% include "leaflet.html" %}{% endblock %}
+{% block body_class %}mesh-data-page mesh-radio-page{% endblock %}
+
+{% block css %}
+{% include "data-page-styles.html" %}
+{% include "chart-styles.html" %}
+<style>
+/* The links map: a line from the node to each neighbour with a position, its
+   colour the mean SNR, its weight how often, dashed when seen one way only. */
+.radio-map { width:100%; height:440px; background:var(--mesh-stripe); }
+.radio-map-legend { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; padding:12px 20px; border-top:1px solid var(--mesh-border); font-size:13px; }
+.link-key { display:inline-flex; align-items:center; gap:6px; }
+.link-swatch { display:inline-block; width:26px; height:0; border-top:3px solid var(--mesh-text); }
+.link-swatch.is-one-way { border-top-style:dashed; }
+.snr-scale { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; margin-left:auto; color:var(--mesh-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.snr-scale > span { margin-right:2px; }
+.snr-scale i { display:inline-block; width:10px; height:10px; margin-left:6px; border-radius:2px; }
+.radio-map-note { margin:0; padding:0 20px 12px; color:var(--mesh-muted); font-size:12px; }
+.radio-map-note[hidden] { display:none; }
+.radio-map-node { width:30px; height:30px; border:2px solid #fff; border-radius:50%; background:#111827; color:#fff; display:flex; align-items:center; justify-content:center; font-size:15px; box-shadow:var(--mesh-shadow-float); }
+.radio-popup strong { display:block; margin-bottom:2px; }
+.radio-popup span { display:block; color:var(--mesh-muted); font-size:12px; }
+/* A neighbour that only a prefix names, and the nodes it may be. */
+.hop-prefix { display:inline-block; min-width:2.6em; padding:1px 6px; border-radius:var(--mesh-radius-xs); background:var(--mesh-soft); color:var(--mesh-text); font:600 12px var(--mesh-mono); text-align:center; }
+.hop-candidates { color:var(--mesh-muted); font-size:12px; white-space:normal; }
+.hop-candidates > a + a::before { content:" · "; color:var(--mesh-muted); }
+.card-note { margin:0; padding:12px 20px 0; color:var(--mesh-muted); font-size:13px; }
+.card-note[hidden] { display:none; }
+.radio-card .signal-table-wrap { padding-top:12px; }
+.radio-card .signal-table td.signal-summary { white-space:normal; }
+@media(max-width:700px) {
+  .radio-map { height:340px; }
+  .radio-map-legend { padding:10px 12px; gap:6px 14px; }
+  .radio-map-note { padding:0 12px 10px; }
+  .card-note { padding:10px 12px 0; }
+  .snr-scale { margin-left:0; }
+  .mesh-data-page .subject-bar .subject-field:not(.subject-node) { flex:1 1 0; min-width:0; }
+  .mesh-data-page .subject-bar select { width:100%; }
+}
+</style>
+{% endblock %}
+
+{% block body %}
+<section class="radio-page">
+    <header class="data-heading is-compact"><div class="data-title"><h1>{{ "Radio" | tr }}</h1></div><div class="data-actions"><a class="mesh-button" id="radio-node-link" href="/nodelist"><span class="mesh-back" aria-hidden="true">←</span>{{ "Back to Node" | tr }}</a></div></header>
+
+    <details class="page-explain"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg>{{ "What this page shows" | tr }}</summary><p>{{ "Who this node hears and who hears it over the air, from the paths of flooded packets: a path lists the repeaters a packet went through, in order, each heard by the next, after the node that sent it and before the observer that heard it last. Neighbours are the nodes right before or after this one in those paths. A hop is taken as this node only when its prefix, of two or three bytes, names no other node known, and a neighbour only a prefix names comes with the nodes it may be." | tr }}</p><p>{{ "Who hears it is how many of the node's latest flooded adverts, the only packets proven to be its own, each observer heard, and after how many hops." | tr }}</p></details>
+
+    <!-- The node shown, the period of its neighbours and the adverts of its reach. -->
+    <div class="subject-bar">
+        <div class="subject-field subject-node">
+            <span class="subject-label">{{ "Node" | tr }}</span>
+            <p class="subject-value" id="radio-node"><span class="is-loading">{{ "Loading..." | tr }}</span></p>
+        </div>
+        <div class="subject-field">
+            <label for="radio-period" class="subject-label">{{ "Period" | tr }}</label>
+            <select class="mesh-select" id="radio-period">
+                <option value="1">{{ "Last 24 hours" | tr }}</option>
+                <option value="7" selected>{{ "Last 7 days" | tr }}</option>
+                <option value="30">{{ "Last 30 days" | tr }}</option>
+            </select>
+        </div>
+        <div class="subject-field">
+            <label for="reach-adverts" class="subject-label">{{ "Adverts" | tr }}</label>
+            <select class="mesh-select" id="reach-adverts">
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- The node and its neighbours on a map. -->
+    <div id="links_container" class="chart-container">
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-map-2" aria-hidden="true"></span> <span>{{ "Links map" | tr }}</span></h2>
+        </div>
+        <div id="radio-map" class="radio-map"></div>
+        <div class="radio-map-legend">
+            <span class="link-key"><span class="link-swatch" aria-hidden="true"></span> {{ "Both ways" | tr }}</span>
+            <span class="link-key"><span class="link-swatch is-one-way" aria-hidden="true"></span> {{ "One way" | tr }}</span>
+            <span class="snr-scale" aria-label="{{ "Mean SNR" | tr }}">
+                <span>SNR</span>
+                <i style="background:#22c55e"></i>≥ 5
+                <i style="background:#84cc16"></i>≥ 0
+                <i style="background:#eab308"></i>≥ −5
+                <i style="background:#f97316"></i>≥ −10
+                <i style="background:#ef4444"></i>&lt; −10
+                <i style="background:#94a3b8"></i>{{ "not measured" | tr }}
+            </span>
+        </div>
+        <p class="radio-map-note" id="radio-map-note" hidden></p>
+    </div>
+
+    <!-- Neighbours: the nodes right before or after it in the paths. -->
+    <div id="neighbours_container" class="chart-container radio-card">
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-affiliate" aria-hidden="true"></span> <span>{{ "Neighbours" | tr }}</span></h2>
+            <div class="chart-actions">
+                <button type="button" class="chart-tool" id="export-neighbours" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+            </div>
+        </div>
+        <p class="card-note" id="neighbours-note" hidden></p>
+        <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
+        <p class="chart-empty" hidden>{{ "No neighbours seen in this period." | tr }}</p>
+        <div class="signal-table-wrap" hidden>
+            <table class="signal-table">
+                <thead>
+                    <tr>
+                        <th>{{ "Node" | tr }}</th>
+                        <th class="is-number" title="{{ "Packets it heard from this node" | tr }}">{{ "Hears it" | tr }}</th>
+                        <th class="is-number" title="{{ "Packets this node heard from it" | tr }}">{{ "Heard by it" | tr }}</th>
+                        <th class="is-number" title="{{ "Mean SNR an observer at one end measured, and the best" | tr }}">SNR (dB)</th>
+                        <th class="is-number">{{ "Last seen" | tr }}</th>
+                    </tr>
+                </thead>
+                <tbody id="neighbours_table"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Who hears it: the observers that heard its latest flooded adverts. -->
+    <div id="reach_container" class="chart-container radio-card">
+        <div class="chart-header">
+            <h2 class="chart-title"><span class="ti ti-broadcast" aria-hidden="true"></span> <span>{{ "Who hears it" | tr }}</span></h2>
+            <div class="chart-actions">
+                <button type="button" class="chart-tool" id="export-reach" title="{{ "Export CSV" | tr }}" aria-label="{{ "Export CSV" | tr }}"><span class="ti ti-download" aria-hidden="true"></span></button>
+            </div>
+        </div>
+        <p class="card-note" id="reach-note" hidden></p>
+        <p class="chart-loading is-loading">{{ "Loading..." | tr }}</p>
+        <p class="chart-empty" hidden>{{ "No flooded advert of this node has been heard." | tr }}</p>
+        <div class="signal-table-wrap" hidden>
+            <table class="signal-table">
+                <thead>
+                    <tr>
+                        <th>{{ "Observer" | tr }}</th>
+                        <th class="is-number">{{ "Heard" | tr }}</th>
+                        <th class="is-number" title="{{ "The fewest and the mean" | tr }}">{{ "Hops" | tr }}</th>
+                        <th class="is-number" title="{{ "Of the adverts heard straight from it" | tr }}">SNR (dB)</th>
+                        <th class="is-number">{{ "Last seen" | tr }}</th>
+                    </tr>
+                </thead>
+                <tbody id="reach_table"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<script>
+const radioKey = decodeURIComponent(location.pathname.split("/").pop()).toLowerCase();
+let radioNode = null;
+let neighbourData = null;
+let reachData = null;
+
+const formatNumber = value =>
+    Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+
+function formatSeen(us) {
+    const date = new Date(us / 1000);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.language, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    });
+}
+
+function nodeLink(node) {
+    const link = document.createElement("a");
+    link.href = `/node/${encodeURIComponent(node.public_key)}`;
+    link.textContent = node.name || node.public_key.slice(0, 8);
+    return link;
+}
+
+// A CSV file of these rows, downloaded, with a BOM for spreadsheets.
+function downloadCsv(rows, filename) {
+    const blob = new Blob(["\uFEFF" + csvFromRows(rows)], {type: "text/csv;charset=utf-8"});
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+}
+
+function position(node) {
+    return node && node.lat != null && node.lon != null ? [node.lat, node.lon] : null;
+}
+
+// A neighbour: its node, or its prefix and the nodes it may be.
+function neighbourCell(entry) {
+    const cell = document.createElement("td");
+    if (entry.node) {
+        cell.append(nodeLink(entry.node));
+        return cell;
+    }
+    const prefix = document.createElement("span");
+    prefix.className = "hop-prefix";
+    prefix.textContent = entry.prefix;
+    const candidates = document.createElement("div");
+    candidates.className = "hop-candidates";
+    if (entry.candidates.length) {
+        candidates.append(...entry.candidates.map(nodeLink));
+    } else {
+        candidates.textContent = MeshI18n.t("A node not heard of yet");
+    }
+    cell.append(prefix, candidates);
+    return cell;
+}
+
+function numberCell(text) {
+    const cell = document.createElement("td");
+    cell.className = "is-number";
+    cell.textContent = text;
+    return cell;
+}
+
+// On a phone, a row's figures as one line under its name.
+function summaryCell(text) {
+    const cell = document.createElement("td");
+    cell.className = "signal-summary";
+    cell.textContent = text;
+    return cell;
+}
+
+const snrText = snr => snr ? `${formatNumber(snr.mean)} (${formatNumber(snr.best)})` : "—";
+
+/* ======================================================
+   NEIGHBOURS
+   ====================================================== */
+async function loadNeighbours() {
+    const days = Number(document.getElementById("radio-period").value);
+    const url = new URL(`/api/v1/nodes/${encodeURIComponent(radioKey)}/neighbours`, location.origin);
+    url.searchParams.set("since", String((Date.now() - days * 86400000) * 1000));
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`neighbours returned ${res.status}`);
+    neighbourData = await res.json();
+    renderNeighbours();
+    renderMap();
+}
+
+function renderNeighbours() {
+    const card = document.getElementById("neighbours_container");
+    const list = neighbourData.neighbours;
+    const note = document.getElementById("neighbours-note");
+    note.textContent = neighbourData.prefix_sizes.length ? "" : MeshI18n.t(
+        "Its prefix is shared with other nodes known, so no hop of a path can be put down to it for sure: only the observer that heard it and the adverts it signed tell its neighbours.");
+    note.hidden = !note.textContent;
+    card.querySelector(".chart-empty").hidden = list.length > 0;
+    card.querySelector(".signal-table-wrap").hidden = !list.length;
+    card.querySelector(".chart-tool").disabled = !list.length;
+    document.getElementById("neighbours_table").replaceChildren(...list.map(entry => {
+        const row = document.createElement("tr");
+        row.append(
+            neighbourCell(entry),
+            numberCell(String(entry.hears_it)),
+            numberCell(String(entry.heard_by_it)),
+            numberCell(snrText(entry.snr)),
+            numberCell(formatSeen(entry.last_us)),
+            summaryCell(MeshI18n.t("Hears it {a} · heard by it {b} · SNR {snr} · {seen}", {
+                a: entry.hears_it, b: entry.heard_by_it,
+                snr: entry.snr ? `${formatNumber(entry.snr.mean)} dB` : "—",
+                seen: formatSeen(entry.last_us),
+            })),
+        );
+        return row;
+    }));
+}
+
+function exportNeighbours() {
+    const rows = [[MeshI18n.t("Node"), MeshI18n.t("Public key"), MeshI18n.t("Prefix"),
+        MeshI18n.t("Hears it"), MeshI18n.t("Heard by it"), "SNR", MeshI18n.t("Last seen")]];
+    for (const entry of neighbourData?.neighbours || []) {
+        rows.push([entry.node?.name ?? "", entry.node?.public_key ?? "", entry.prefix ?? "",
+            entry.hears_it, entry.heard_by_it, entry.snr?.mean ?? "",
+            new Date(entry.last_us / 1000).toISOString()]);
+    }
+    downloadCsv(rows, `neighbours-${radioKey.slice(0, 8)}.csv`);
+}
+
+/* ======================================================
+   WHO HEARS IT
+   ====================================================== */
+async function loadReach() {
+    const url = new URL(`/api/v1/nodes/${encodeURIComponent(radioKey)}/reach`, location.origin);
+    url.searchParams.set("adverts", document.getElementById("reach-adverts").value);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`reach returned ${res.status}`);
+    reachData = await res.json();
+    renderReach();
+}
+
+function renderReach() {
+    const card = document.getElementById("reach_container");
+    const list = reachData.observers;
+    const note = document.getElementById("reach-note");
+    note.textContent = reachData.adverts
+        ? MeshI18n.t("Its latest flooded adverts heard: {n}.", {n: reachData.adverts})
+        : "";
+    note.hidden = !note.textContent;
+    card.querySelector(".chart-empty").hidden = list.length > 0;
+    card.querySelector(".signal-table-wrap").hidden = !list.length;
+    card.querySelector(".chart-tool").disabled = !list.length;
+    document.getElementById("reach_table").replaceChildren(...list.map(entry => {
+        const percent = Math.round(entry.heard / reachData.adverts * 100);
+        const heard = `${entry.heard} / ${reachData.adverts} (${percent} %)`;
+        const hops = `${entry.min_hops} · ${formatNumber(entry.mean_hops)}`;
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        name.append(nodeLink(entry.node));
+        row.append(
+            name,
+            numberCell(heard),
+            numberCell(hops),
+            numberCell(snrText(entry.snr)),
+            numberCell(formatSeen(entry.last_us)),
+            summaryCell(MeshI18n.t("Heard {heard} · hops {hops} · {seen}", {
+                heard, hops, seen: formatSeen(entry.last_us),
+            })),
+        );
+        return row;
+    }));
+}
+
+function exportReach() {
+    const rows = [[MeshI18n.t("Observer"), MeshI18n.t("Public key"), MeshI18n.t("Heard"),
+        MeshI18n.t("Adverts"), MeshI18n.t("Fewest hops"), MeshI18n.t("Mean hops"), "SNR", MeshI18n.t("Last seen")]];
+    for (const entry of reachData?.observers || []) {
+        rows.push([entry.node.name ?? "", entry.node.public_key, entry.heard, reachData.adverts,
+            entry.min_hops, entry.mean_hops, entry.snr?.mean ?? "",
+            new Date(entry.last_us / 1000).toISOString()]);
+    }
+    downloadCsv(rows, `reach-${radioKey.slice(0, 8)}.csv`);
+}
+
+/* ======================================================
+   LINKS MAP
+   ====================================================== */
+let radioMap = null;
+let radioMapLayer = null;
+
+function snrColor(snr) {
+    if (snr == null || !Number.isFinite(Number(snr))) return "#94a3b8";
+    if (snr >= 5) return "#22c55e";
+    if (snr >= 0) return "#84cc16";
+    if (snr >= -5) return "#eab308";
+    if (snr >= -10) return "#f97316";
+    return "#ef4444";
+}
+
+function popupHtml(title, lines) {
+    return `<div class="radio-popup"><strong>${escapeHtml(title)}</strong>${
+        lines.map(line => `<span>${escapeHtml(line)}</span>`).join("")}</div>`;
+}
+
+function renderMap() {
+    if (!radioMap) {
+        radioMap = L.map("radio-map", {preferCanvas: true});
+        meshMapStartView(radioMap);
+        meshTileLayer().addTo(radioMap);
+        L.control.scale({position: "bottomleft", metric: true, imperial: true}).addTo(radioMap);
+        radioMapLayer = L.layerGroup().addTo(radioMap);
+    }
+    radioMapLayer.clearLayers();
+    const center = position(radioNode);
+    const points = center ? [center] : [];
+    let missing = 0;
+    if (center) {
+        L.marker(center, {
+            icon: L.divIcon({className: "", iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -15],
+                html: `<div class="radio-map-node"><span class="ti ti-antenna" aria-hidden="true"></span></div>`}),
+            zIndexOffset: 1000,
+        }).bindPopup(popupHtml(radioNode.name || radioKey.slice(0, 8), []), {closeButton: false}).addTo(radioMapLayer);
+    }
+    for (const entry of neighbourData?.neighbours || []) {
+        const where = position(entry.node);
+        if (!where) { missing++; continue; }
+        points.push(where);
+        const total = entry.hears_it + entry.heard_by_it;
+        const lines = [
+            MeshI18n.t("Hears it {a} · heard by it {b}", {a: entry.hears_it, b: entry.heard_by_it}),
+        ];
+        if (entry.snr) lines.push(`SNR ${formatNumber(entry.snr.mean)} dB`);
+        if (center) {
+            const km = radioMap.distance(center, where) / 1000;
+            lines.push(`${MeshI18n.t("Distance")} ${formatNumber(km.toFixed(1))} km`);
+        }
+        const popup = popupHtml(entry.node.name || entry.node.public_key.slice(0, 8), lines);
+        if (center) {
+            L.polyline([center, where], {
+                color: snrColor(entry.snr?.mean),
+                weight: 2 + Math.min(4, Math.log10(total + 1) * 1.6),
+                dashArray: entry.hears_it && entry.heard_by_it ? null : "8 6",
+                opacity: 0.85,
+            }).bindPopup(popup, {closeButton: false}).addTo(radioMapLayer);
+        }
+        L.circleMarker(where, {
+            radius: 7, color: "#fff", weight: 2, fillOpacity: 1, fillColor: snrColor(entry.snr?.mean),
+        }).bindPopup(popup, {closeButton: false}).addTo(radioMapLayer);
+    }
+    const note = document.getElementById("radio-map-note");
+    note.textContent = !center
+        ? MeshI18n.t("This node has no position, so its links cannot be drawn.")
+        : missing ? MeshI18n.t("Neighbours without a known position, not on the map: {n}.", {n: missing}) : "";
+    note.hidden = !note.textContent;
+    radioMap.invalidateSize();
+    if (points.length > 1) radioMap.fitBounds(points, {padding: [24, 24], maxZoom: 13, animate: false});
+    else if (center) radioMap.setView(center, 11, {animate: false});
+}
+
+/* ======================================================
+   INIT
+   ====================================================== */
+// Each card shows a loading line until its loader settles, and says it is
+// empty when that fails.
+function settleCard(id, load) {
+    const card = document.getElementById(id);
+    return load
+        .catch(error => {
+            console.error(error);
+            card.querySelector(".chart-empty").hidden = false;
+        })
+        .finally(() => card.querySelector(".chart-loading")?.remove());
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+    const back = document.getElementById("radio-node-link");
+    back.href = `/node/${encodeURIComponent(radioKey)}`;
+    try {
+        const res = await fetch(`/api/v1/nodes/${encodeURIComponent(radioKey)}`);
+        if (!res.ok) throw new Error(`node returned ${res.status}`);
+        const node = await res.json();
+        radioNode = {
+            name: node.name || node.observer?.name,
+            lat: node.lat ?? node.observer?.lat,
+            lon: node.lon ?? node.observer?.lon,
+        };
+        const label = document.getElementById("radio-node");
+        label.replaceChildren(nodeLink({public_key: node.public_key, name: radioNode.name}));
+        document.title = `${radioNode.name || radioKey.slice(0, 8)} · ${document.title}`;
+    } catch (error) {
+        console.error(error);
+        document.getElementById("radio-node").textContent = radioKey.slice(0, 8);
+    }
+    document.getElementById("radio-period").addEventListener("change", () =>
+        loadNeighbours().catch(error => console.error(error)));
+    document.getElementById("reach-adverts").addEventListener("change", () =>
+        loadReach().catch(error => console.error(error)));
+    document.getElementById("export-neighbours").addEventListener("click", exportNeighbours);
+    document.getElementById("export-reach").addEventListener("click", exportReach);
+    await Promise.all([
+        settleCard("neighbours_container", loadNeighbours()),
+        settleCard("reach_container", loadReach()),
+    ]);
+});
+</script>
+{% endblock %}

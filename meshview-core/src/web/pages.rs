@@ -55,12 +55,13 @@ fn templates_of<E: RustEmbed>() -> anyhow::Result<Vec<(String, String)>> {
 
 /// The pages, by template, and whether each is the dashboard: the map with
 /// the node explorer beside it.
-const PAGES: [(&str, bool); 5] = [
+const PAGES: [(&str, bool); 6] = [
     ("index.html", true),
     ("firehose.html", false),
     ("packet.html", false),
     ("nodelist.html", false),
     ("node.html", false),
+    ("radio.html", false),
 ];
 
 /// The addresses of the pages.
@@ -338,10 +339,11 @@ const ERROR_MESSAGES: [(&str, &str); 3] = [
     ),
 ];
 
-/// `/node/{key}`: the node page, or a 404 when there is no such node. While
-/// the database cannot be asked, the page, which asks for itself.
-async fn node_page(state: &AppState, pages: &Rendered, key: &str) -> Response {
-    let page = || Html(pages.pages["node.html"].to_string()).into_response();
+/// `/node/{key}` and `/radio/{key}`: a page of a node, `template`, or a 404
+/// when there is no such node. While the database cannot be asked, the page,
+/// which asks for itself.
+async fn node_page(state: &AppState, pages: &Rendered, key: &str, template: &str) -> Response {
+    let page = || Html(pages.pages[template].to_string()).into_response();
     let Some(key) = meshcore::from_hex(key).filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
     else {
         return not_found(&pages.node_not_found);
@@ -485,17 +487,19 @@ pub fn router(config: &Config) -> anyhow::Result<Router<AppState>> {
             }),
         );
     }
-    let pages = Arc::clone(&localized);
-    router = router.route(
-        "/node/{key}",
-        get(
-            move |AxumState(state): AxumState<AppState>,
-                  Path(key): Path<String>,
-                  headers: HeaderMap| async move {
-                node_page(&state, pages.pick(&headers), &key).await
-            },
-        ),
-    );
+    for (route, template) in [("/node/{key}", "node.html"), ("/radio/{key}", "radio.html")] {
+        let pages = Arc::clone(&localized);
+        router = router.route(
+            route,
+            get(
+                move |AxumState(state): AxumState<AppState>,
+                      Path(key): Path<String>,
+                      headers: HeaderMap| async move {
+                    node_page(&state, pages.pick(&headers), &key, template).await
+                },
+            ),
+        );
+    }
     let pages = Arc::clone(&localized);
     router = router.route(
         "/packet/{id}",
