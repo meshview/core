@@ -54,14 +54,19 @@ fn templates_of<E: RustEmbed>() -> anyhow::Result<Vec<(String, String)>> {
 
 /// The pages, by template, and whether each is the dashboard: the map with
 /// the node explorer beside it.
-const PAGES: [(&str, bool); 2] = [("index.html", true), ("firehose.html", false)];
+const PAGES: [(&str, bool); 3] = [
+    ("index.html", true),
+    ("firehose.html", false),
+    ("packet.html", false),
+];
 
 /// The addresses of the pages.
-const ROUTES: [(&str, &str); 4] = [
+const ROUTES: [(&str, &str); 5] = [
     ("/", "index.html"),
     ("/index", "index.html"),
     ("/index.html", "index.html"),
     ("/firehose", "firehose.html"),
+    ("/packet/{id}", "packet.html"),
 ];
 
 /// The bundled libraries live in folders named after their version

@@ -364,6 +364,8 @@ pub async fn packet(
                 "observer": {
                     "public_key": to_hex(&sighting.observer_key),
                     "name": sighting.observer_name,
+                    "lat": sighting.observer_lat,
+                    "lon": sighting.observer_lon,
                 },
                 "rx_time_us": sighting.rx_time_us,
                 "hash_size": size,
@@ -387,6 +389,8 @@ mod tests {
             packet_id: 1,
             observer_key: vec![1; 32],
             observer_name: None,
+            observer_lat: None,
+            observer_lon: None,
             rx_time_us,
             path: path.to_vec(),
             path_hash_size: 2,

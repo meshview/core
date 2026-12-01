@@ -274,6 +274,9 @@ pub struct Sighting {
     pub observer_key: Vec<u8>,
     /// What the observer calls itself, or failing that, its advert's name.
     pub observer_name: Option<String>,
+    /// Where the observer is, as it says, or failing that, as its advert says.
+    pub observer_lat: Option<f64>,
+    pub observer_lon: Option<f64>,
     pub rx_time_us: i64,
     pub path: Vec<u8>,
     pub path_hash_size: i64,

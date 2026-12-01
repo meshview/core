@@ -82,7 +82,10 @@ pub async fn sightings_of(pool: &SqlitePool, packet_ids: &[i64]) -> Result<Vec<S
     }
     let mut sql = QueryBuilder::<Sqlite>::new(
         "SELECT packet_seen.packet_id, node.public_key AS observer_key, \
-         COALESCE(observer.name, node.name) AS observer_name, packet_seen.rx_time_us, \
+         COALESCE(observer.name, node.name) AS observer_name, \
+         CASE WHEN observer.lat IS NOT NULL THEN observer.lat ELSE node.lat END AS observer_lat, \
+         CASE WHEN observer.lat IS NOT NULL THEN observer.lon ELSE node.lon END AS observer_lon, \
+         packet_seen.rx_time_us, \
          packet_seen.path, CAST(packet_seen.path_hash_size AS BIGINT) AS path_hash_size, \
          CAST(packet_seen.snr AS DOUBLE PRECISION) AS snr, \
          CAST(packet_seen.rssi AS BIGINT) AS rssi, CAST(packet_seen.score AS BIGINT) AS score \

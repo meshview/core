@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+{% block leaflet %}{% include "leaflet.html" %}{% endblock %}
+{% block body_class %}mesh-data-page mesh-packet-page{% endblock %}
+
+{% block css %}
+{% include "data-page-styles.html" %}
+<style>
+.packet-card { background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); overflow:hidden; color:var(--mesh-text); }
+.packet-card .card-header { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; padding:14px 20px; border-bottom:1px solid var(--mesh-border); font-size:15px; font-weight:650; }
+.packet-card .card-header .packet-id { font-family:var(--mesh-mono); font-variant-numeric:tabular-nums; }
+.packet-card .card-header time { color:var(--mesh-muted); font-size:12.5px; font-weight:400; }
+.packet-card .card-body { padding:18px 20px; }
+.packet-card dl { display:grid; grid-template-columns:180px minmax(0,1fr); align-items:baseline; gap:14px 24px; margin:0; font-size:13px; }
+.packet-card dt { color:var(--mesh-muted); font-weight:500; }
+.packet-card dd { margin:0; overflow-wrap:anywhere; }
+.packet-card pre { padding:0; background:none; border:0; color:var(--mesh-text); font:12px/1.6 var(--mesh-mono); white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.packet-card .is-mono { font-family:var(--mesh-mono); font-size:12.5px; }
+.packet-card .muted { color:var(--mesh-muted); }
+.packet-card .verified { color:var(--mesh-success, #18a058); font-weight:600; }
+.packet-card .not-verified { color:var(--mesh-danger, #d03050); font-weight:600; }
+#map { display:none; height:380px; margin:14px 0; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
+.map-dot { width:14px; height:14px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.35); }
+.map-dot.is-observer { background:#245ea8; }
+.map-dot.is-hop { background:#8a8f98; }
+.map-dot.is-origin { width:18px; height:18px; background:#e33; }
+#seen-container { margin-top:14px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); overflow:hidden; }
+#seen-container[hidden] { display:none; }
+#seen-container h2 { padding:16px 20px; margin:0; color:var(--mesh-text); font-size:15px; }
+#seen-container .seen-count { color:var(--mesh-primary); }
+.seen-table { margin:0; }
+.seen-table :is(.c-time,.c-snr,.c-rssi,.c-hops) { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.seen-table .c-path { min-width:200px; }
+.hop { display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:1px 7px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-xs); font-size:12px; white-space:nowrap; }
+.hop .hop-hash { font-family:var(--mesh-mono); color:var(--mesh-muted); }
+.hop.is-unknown { color:var(--mesh-muted); border-style:dashed; }
+.hop.is-ambiguous { border-style:dotted; }
+.hop-arrow { color:var(--mesh-muted); margin-right:6px; }
+.seen-table.is-cards { padding:12px; }
+.mesh-data-page .seen-table.card-table.is-cards tr.seen-row { grid-template-columns:auto auto auto minmax(0,1fr); grid-template-areas:"obs obs obs time" "snr rssi hops ." "path path path path"; }
+.mesh-data-page .seen-table.card-table.is-cards .c-observer { grid-area:obs; font-weight:600; }
+.mesh-data-page .seen-table.card-table.is-cards .c-time { grid-area:time; justify-self:end; font-size:12px; color:var(--mesh-muted); }
+.mesh-data-page .seen-table.card-table.is-cards .c-snr { grid-area:snr; }
+.mesh-data-page .seen-table.card-table.is-cards .c-rssi { grid-area:rssi; }
+.mesh-data-page .seen-table.card-table.is-cards .c-hops { grid-area:hops; }
+.mesh-data-page .seen-table.card-table.is-cards .c-path { grid-area:path; min-width:0; }
+.mesh-data-page .seen-table.card-table.is-cards :is(.c-snr,.c-rssi,.c-hops) { font-size:13px; }
+.mesh-data-page .seen-table.card-table.is-cards :is(.c-snr,.c-rssi,.c-hops)::before { content:attr(data-label) " "; color:var(--mesh-muted); }
+#loading { color:var(--mesh-muted); text-align:center; padding:20px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
+#loading[hidden] { display:none; }
+@media(max-width:700px) {
+    .packet-card dl { grid-template-columns:auto minmax(0,1fr); gap:12px 16px; }
+    .packet-card :is(dt,dd).is-block { grid-column:1 / -1; }
+    .packet-card dd.is-block { margin-top:-6px; }
+    .packet-card .card-body { padding:18px; }
+}
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="container packet-container">
+<header class="data-heading is-compact"><div class="data-title"><h1>{{ "Packet details" | tr }}</h1></div><div class="data-actions"><a class="mesh-button is-icon-mobile" href="/firehose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8l4 -16l3 8h4"/></svg><span class="mesh-button-label">{{ "Live packets" | tr }}</span><span class="mesh-go" aria-hidden="true">↗</span></a></div></header>
+
+    <div id="loading">{{ "Loading packet information…" | tr }}</div>
+    <div id="packet-card" class="packet-card" hidden></div>
+
+    <div id="map"></div>
+
+    <section id="seen-container" hidden>
+        <h2><span class="ti ti-access-point" aria-hidden="true"></span> {{ "Heard by" | tr }} <span id="seen-count" class="seen-count"></span></h2>
+        <table class="seen-table card-table" data-cards-below="900">
+            <thead>
+                <tr>
+                    <th>{{ "Observer" | tr }}</th>
+                    <th class="is-number">SNR</th>
+                    <th class="is-number">RSSI</th>
+                    <th class="is-number">{{ "Hops" | tr }}</th>
+                    <th>{{ "Path" | tr }}</th>
+                    <th>{{ "Time" | tr }}</th>
+                </tr>
+            </thead>
+            <tbody id="seen-table-body"></tbody>
+        </table>
+    </section>
+</div>
+
+<script>
+const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor"};
+const ROUTE_NAMES = {
+    FLOOD: "Flood",
+    DIRECT: "Direct",
+    TRANSPORT_FLOOD: "Flood, with transport codes",
+    TRANSPORT_DIRECT: "Direct, with transport codes",
+};
+
+const decimal = (value, digits = 2) => value == null ? null
+    : Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: digits});
+
+function formatDateTime(us) {
+    const date = new Date(Number(us) / 1000);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.language);
+}
+
+function formatTime(us) {
+    const date = new Date(Number(us) / 1000);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleTimeString(MeshI18n.language, {
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+}
+
+function nodeLabel(node) {
+    return node.name || node.public_key.slice(0, 8);
+}
+
+// The facts what a packet says gives, by its type, as label and value (HTML).
+function decodedFacts(pkt) {
+    const d = pkt.decoded || {};
+    const facts = [];
+    const fact = (label, html) => facts.push([label, html]);
+    switch (pkt.type) {
+    case "ADVERT":
+        if (!d.verified) {
+            fact(MeshI18n.t("Signature"), `<span class="not-verified">${MeshI18n.h("Does not hold")}</span>`);
+            break;
+        }
+        fact(MeshI18n.t("Signature"), `<span class="verified">${MeshI18n.h("Verified")}</span>`);
+        fact(MeshI18n.t("Node"), escapeHtml(d.node.name || "—"));
+        fact(MeshI18n.t("Node type"), MeshI18n.h(NODE_TYPES[d.node.type] || d.node.type));
+        fact(MeshI18n.t("Public key"), `<span class="is-mono">${escapeHtml(d.node.public_key)}</span>`);
+        if (d.node.lat != null) {
+            fact(MeshI18n.t("Position"), `${decimal(d.node.lat, 6)}, ${decimal(d.node.lon, 6)}`);
+        }
+        break;
+    case "GRP_TXT":
+    case "GRP_DATA":
+        fact(MeshI18n.t("Channel"), d.channel
+            ? `${escapeHtml(d.channel)} <span class="muted is-mono">${escapeHtml(d.channel_hash)}</span>`
+            : `<span class="is-mono">${escapeHtml(d.channel_hash ?? "?")}</span> <span class="muted">· ${MeshI18n.h("not read")}</span>`);
+        if (d.text != null) {
+            if (d.sender) fact(MeshI18n.t("Sender, as it says"), escapeHtml(d.sender));
+            fact(MeshI18n.t("Text"), escapeHtml(d.text));
+        }
+        break;
+    case "TXT_MSG":
+    case "REQ":
+    case "RESPONSE":
+    case "PATH":
+        if (d.src_hash) {
+            fact(MeshI18n.t("From"), `<span class="is-mono">${escapeHtml(d.src_hash)}</span>`);
+            fact(MeshI18n.t("To"), `<span class="is-mono">${escapeHtml(d.dest_hash)}</span>`);
+            fact(MeshI18n.t("Content"), MeshI18n.h("Encrypted end to end"));
+        }
+        break;
+    case "ANON_REQ":
+        if (d.sender) {
+            fact(MeshI18n.t("From"), `<span class="is-mono">${escapeHtml(d.sender)}</span>`);
+            fact(MeshI18n.t("To"), `<span class="is-mono">${escapeHtml(d.dest_hash)}</span>`);
+            fact(MeshI18n.t("Content"), MeshI18n.h("Encrypted end to end"));
+        }
+        break;
+    case "ACK":
+        if (d.crc) fact(MeshI18n.t("Acknowledges"), `<span class="is-mono">${escapeHtml(d.crc)}</span>`);
+        break;
+    case "TRACE":
+        if (d.route) {
+            fact(MeshI18n.t("Route"), `<span class="is-mono">${d.route.map(escapeHtml).join(" → ") || "—"}</span>`);
+            fact(MeshI18n.t("Signal of each hop"), d.snr.length
+                ? d.snr.map(snr => `${decimal(snr)}\u00a0dB`).join(" → ")
+                : "—");
+        }
+        break;
+    }
+    return facts;
+}
+
+function hopChip(hop) {
+    const nodes = hop.nodes || [];
+    if (nodes.length === 1) {
+        return `<span class="hop" title="${escapeHtml(nodes[0].public_key)}">${escapeHtml(nodeLabel(nodes[0]))} <span class="hop-hash">${escapeHtml(hop.hash)}</span></span>`;
+    }
+    if (nodes.length > 1) {
+        const names = nodes.map(nodeLabel).join(", ");
+        return `<span class="hop is-ambiguous" title="${escapeHtml(names)}"><span class="hop-hash">${escapeHtml(hop.hash)}</span> ${MeshI18n.h("{count} candidates", {count: nodes.length})}</span>`;
+    }
+    return `<span class="hop is-unknown" title="${MeshI18n.h("No node with this prefix has been heard")}"><span class="hop-hash">${escapeHtml(hop.hash)}</span> ?</span>`;
+}
+
+function dot(kind) {
+    return L.divIcon({html: `<div class="map-dot is-${kind}"></div>`, className: "", iconSize: [18, 18], iconAnchor: [9, 9]});
+}
+
+function drawMap(pkt, direct) {
+    const points = [];
+    const add = (lat, lon, kind, label) => {
+        if (lat == null || lon == null) return null;
+        points.push({lat, lon, kind, label});
+        return [lat, lon];
+    };
+    const origin = pkt.type === "ADVERT" && pkt.decoded?.verified
+        ? add(pkt.decoded.node.lat, pkt.decoded.node.lon, "origin", pkt.decoded.node.name || "")
+        : null;
+    // Only the links the path shows: two hops next to each other in it, both
+    // known for sure, or the last hop and the observer. A hop not known breaks
+    // the line, rather than a straight one being drawn past it.
+    const lines = [];
+    for (const s of pkt.sightings) {
+        const chain = [];
+        if (!direct) chain.push(origin);
+        for (const hop of s.path) {
+            const node = hop.nodes?.length === 1 ? hop.nodes[0] : null;
+            chain.push(node ? add(node.lat, node.lon, "hop", nodeLabel(node)) : null);
+        }
+        chain.push(add(s.observer.lat, s.observer.lon, "observer", s.observer.name || s.observer.public_key.slice(0, 8)));
+        if (direct) continue;
+        for (let i = 1; i < chain.length; i++) {
+            if (chain[i - 1] && chain[i]) lines.push([chain[i - 1], chain[i]]);
+        }
+    }
+    if (!points.length) return;
+
+    const mapDiv = document.getElementById("map");
+    mapDiv.style.display = "block";
+    const map = L.map("map");
+    meshTileLayer().addTo(map);
+    for (const line of lines) {
+        L.polyline(line, {color: "#245ea8", weight: 2, opacity: .7}).addTo(map);
+    }
+    for (const p of points) {
+        L.marker([p.lat, p.lon], {icon: dot(p.kind)}).bindTooltip(escapeHtml(p.label)).addTo(map);
+    }
+    map.fitBounds(points.map(p => [p.lat, p.lon]), {padding: [40, 40], maxZoom: 13});
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+    const loading = document.getElementById("loading");
+    const card = document.getElementById("packet-card");
+    const id = decodeURIComponent(location.pathname.split("/").pop());
+
+    let pkt;
+    try {
+        const res = await fetch(`/api/v1/packets/${encodeURIComponent(id)}`);
+        if (res.status === 404) {
+            loading.textContent = MeshI18n.t("Packet not found.");
+            return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        pkt = await res.json();
+    } catch (err) {
+        console.error("Packet fetch failed:", err);
+        loading.textContent = MeshI18n.t("Could not load the packet.");
+        return;
+    }
+
+    const direct = pkt.route === "DIRECT" || pkt.route === "TRANSPORT_DIRECT";
+    const rows = [
+        [MeshI18n.t("Type"), `<span class="port-tag" style="--port-color:#245ea8">${escapeHtml(pkt.type)}</span>`],
+        [MeshI18n.t("Route"), MeshI18n.h(ROUTE_NAMES[pkt.route] || pkt.route)],
+        [MeshI18n.t("Heard"), MeshI18n.h("{heard} times, by {observers} observers", {heard: pkt.heard, observers: pkt.observers})],
+        ...decodedFacts(pkt),
+        [MeshI18n.t("Size"), `${pkt.size}\u00a0B`],
+    ];
+    if (pkt.transport_codes) {
+        rows.push([MeshI18n.t("Transport codes"), `<span class="is-mono">${pkt.transport_codes.join(", ")}</span>`]);
+    }
+    rows.push([MeshI18n.t("Bytes"), `<pre>${escapeHtml(pkt.raw)}</pre>`, true]);
+    rows.push([MeshI18n.t("Decoded"), `<pre>${escapeHtml(JSON.stringify(pkt.decoded ?? {}, null, 2))}</pre>`, true]);
+
+    card.innerHTML = `
+        <div class="card-header">
+            <span class="packet-id">${escapeHtml(pkt.id)}</span>
+            <time datetime="${new Date(pkt.first_seen_us / 1000).toISOString()}">${formatDateTime(pkt.first_seen_us)}</time>
+        </div>
+        <div class="card-body"><dl>
+            ${rows.map(([label, value, block]) => `
+                <dt${block ? ' class="is-block"' : ""}>${escapeHtml(label)}</dt>
+                <dd${block ? ' class="is-block"' : ""}>${value}</dd>`).join("")}
+        </dl></div>`;
+    loading.hidden = true;
+    card.hidden = false;
+
+    const body = document.getElementById("seen-table-body");
+    body.innerHTML = pkt.sightings.map(s => {
+        const hops = direct && s.hops > 0 ? `→\u00a0${s.hops}` : String(s.hops);
+        const path = pkt.type === "TRACE"
+            ? `<span class="muted">—</span>`
+            : s.path.length
+                ? (direct ? `<span class="hop-arrow" title="${MeshI18n.h("Still to go")}">→</span>` : "") + s.path.map(hopChip).join("")
+                : `<span class="muted">${MeshI18n.h(direct ? "Nothing left to go" : "Heard directly")}</span>`;
+        return `
+            <tr class="seen-row">
+                <td class="c-observer">${escapeHtml(s.observer.name || s.observer.public_key.slice(0, 8))}</td>
+                <td class="c-snr" data-label="SNR">${s.snr != null ? `${decimal(s.snr)}\u00a0dB` : "—"}</td>
+                <td class="c-rssi" data-label="RSSI">${s.rssi != null ? `${s.rssi}\u00a0dBm` : "—"}</td>
+                <td class="c-hops" data-label="${MeshI18n.h("Hops")}">${hops}</td>
+                <td class="c-path">${path}</td>
+                <td class="c-time">${formatTime(s.rx_time_us)}</td>
+            </tr>`;
+    }).join("");
+    document.getElementById("seen-count").textContent = `(${pkt.sightings.length})`;
+    document.getElementById("seen-container").hidden = false;
+
+    drawMap(pkt, direct);
+});
+</script>
+{% endblock %}
