@@ -250,11 +250,15 @@ a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--me
     .mesh-dashboard:has(.mesh-node-panel.is-folded) { --low:16px; }
     .mesh-dashboard .mesh-node-panel.is-folded { bottom:auto; }
     .mesh-dashboard .mesh-node-panel.is-folded .mesh-node-list { display:none; }
-    .mesh-dashboard .mesh-node-panel.is-folded .mesh-search-row { min-height:72px; border-bottom:0; }
+    /* As tall as the zoom, folded or not, so that it does not jump. */
+    .mesh-dashboard .mesh-search-row { min-height:72px; }
+    .mesh-dashboard .mesh-node-panel.is-folded .mesh-search-row { border-bottom-color:transparent; }
     .mesh-dashboard .mesh-node-fold { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; height:var(--mesh-control); margin-left:6px; padding:0 6px 0 5px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); color:var(--mesh-muted); }
     .mesh-dashboard .mesh-node-fold:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
     /* The button is its frame: the count needs no pill of its own there. */
-    .mesh-dashboard .mesh-node-fold .mesh-count { padding:0 0 0 3px; background:none; }
+    /* Figures sit high in their line: a pixel down, they are level with the
+       chevron. */
+    .mesh-dashboard .mesh-node-fold .mesh-count { position:relative; top:1px; padding:0 0 0 3px; background:none; }
     .mesh-dashboard .mesh-node-fold svg { width:16px; height:16px; transform:rotate(180deg); transition:transform .2s ease; }
     .mesh-dashboard .mesh-node-panel.is-folded .mesh-node-fold svg { transform:none; }
 
