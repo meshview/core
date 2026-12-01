@@ -84,6 +84,7 @@ const SCALAR_HTML: &str = r#"<!doctype html>
         (name = "meta", description = "What is answering"),
         (name = "nodes", description = "The nodes of the mesh"),
         (name = "packets", description = "The packets, and who heard them"),
+        (name = "messages", description = "The messages of the group channels read"),
     ),
 )]
 struct Reference;

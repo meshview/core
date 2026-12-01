@@ -4,8 +4,8 @@
 //! The read queries, in PostgreSQL's dialect.
 
 use crate::db::{
-    HourCount, JobRun, LinkRow, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery,
-    PacketRow, Sighting, StatsRow,
+    HourCount, JobRun, LinkRow, MessageQuery, MessageRow, NodeDetail, NodeListRow, NodeQuery,
+    NodeRow, PacketQuery, PacketRow, Sighting, StatsRow,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -380,6 +380,49 @@ pub async fn packet_count(pool: &PgPool, since_us: i64) -> Result<i64> {
         .fetch_one(pool)
         .await
         .context("counting the packets")
+}
+
+pub async fn messages(pool: &PgPool, query: &MessageQuery) -> Result<Vec<MessageRow>> {
+    let mut sql = QueryBuilder::<Postgres>::new(
+        "SELECT text_message.packet_id, text_message.time_us, text_message.sent_ts, \
+         text_message.sender_name, text_message.text, channel.name AS channel \
+         FROM text_message JOIN channel ON channel.id = text_message.channel_id \
+         WHERE NOT channel.hidden",
+    );
+    if let Some(channel) = &query.channel {
+        sql.push(" AND channel.name = ").push_bind(channel.clone());
+    }
+    if let Some(after) = query.after_us {
+        sql.push(" AND text_message.time_us > ").push_bind(after);
+    }
+    if let Some(before) = query.before_us {
+        sql.push(" AND text_message.time_us < ").push_bind(before);
+    }
+    if let Some(search) = &query.search {
+        // ILIKE, which the trigram indexes answer, in the text and the name.
+        let term = like_literal(search);
+        sql.push(" AND (text_message.text ILIKE '%' || ")
+            .push_bind(term.clone())
+            .push(" || '%' ESCAPE '/' OR text_message.sender_name ILIKE '%' || ")
+            .push_bind(term)
+            .push(" || '%' ESCAPE '/')");
+    }
+    sql.push(" ORDER BY text_message.time_us DESC, text_message.packet_id DESC LIMIT ")
+        .push_bind(query.limit);
+    sql.build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("listing messages")
+}
+
+pub async fn message_channels(pool: &PgPool) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT name FROM channel WHERE NOT hidden AND EXISTS \
+         (SELECT 1 FROM text_message WHERE text_message.channel_id = channel.id) ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
+    .context("listing the channels with messages")
 }
 
 pub async fn latest_flood_adverts(

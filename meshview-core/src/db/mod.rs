@@ -294,6 +294,16 @@ impl Reader {
         on!(self, packet_count(since_us))
     }
 
+    /// The messages of the channels shown, latest first.
+    pub async fn messages(&self, query: &MessageQuery) -> Result<Vec<MessageRow>> {
+        on!(self, messages(query))
+    }
+
+    /// The channels shown that have messages, by name.
+    pub async fn message_channels(&self) -> Result<Vec<String>> {
+        on!(self, message_channels())
+    }
+
     /// The latest flooded adverts a node sent, latest first.
     pub async fn latest_flood_adverts(&self, public_key: &[u8], limit: i64) -> Result<Vec<i64>> {
         on!(self, latest_flood_adverts(public_key, limit))
@@ -316,6 +326,29 @@ pub fn key_range(prefix: &[u8]) -> (Vec<u8>, Option<Vec<u8>>) {
         }
     }
     (prefix.to_vec(), None)
+}
+
+/// What to list of the messages.
+#[derive(Debug, Clone, Default)]
+pub struct MessageQuery {
+    /// Only those of the channel of this name.
+    pub channel: Option<String>,
+    /// Only those with this in their text or sender's name, ignoring case.
+    pub search: Option<String>,
+    pub after_us: Option<i64>,
+    pub before_us: Option<i64>,
+    pub limit: i64,
+}
+
+/// A message of a group channel.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct MessageRow {
+    pub packet_id: i64,
+    pub time_us: i64,
+    pub sent_ts: Option<i64>,
+    pub sender_name: Option<String>,
+    pub text: String,
+    pub channel: String,
 }
 
 /// What to list of the packets.

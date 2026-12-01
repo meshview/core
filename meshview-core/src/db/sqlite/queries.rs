@@ -4,8 +4,8 @@
 //! The read queries, in SQLite's dialect.
 
 use crate::db::{
-    HourCount, JobRun, LinkRow, NodeDetail, NodeListRow, NodeQuery, NodeRow, PacketQuery,
-    PacketRow, Sighting, StatsRow,
+    HourCount, JobRun, LinkRow, MessageQuery, MessageRow, NodeDetail, NodeListRow, NodeQuery,
+    NodeRow, PacketQuery, PacketRow, Sighting, StatsRow,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -371,6 +371,64 @@ pub async fn packet_count(pool: &SqlitePool, since_us: i64) -> Result<i64> {
         .fetch_one(pool)
         .await
         .context("counting the packets")
+}
+
+/// Search terms this long or longer are found by the trigram index.
+const TRIGRAM: usize = 3;
+
+pub async fn messages(pool: &SqlitePool, query: &MessageQuery) -> Result<Vec<MessageRow>> {
+    let mut sql = QueryBuilder::<Sqlite>::new(
+        "SELECT text_message.packet_id, text_message.time_us, text_message.sent_ts, \
+         text_message.sender_name, text_message.text, channel.name AS channel \
+         FROM text_message JOIN channel ON channel.id = text_message.channel_id \
+         WHERE NOT channel.hidden",
+    );
+    if let Some(channel) = &query.channel {
+        sql.push(" AND channel.name = ").push_bind(channel.clone());
+    }
+    if let Some(after) = query.after_us {
+        sql.push(" AND text_message.time_us > ").push_bind(after);
+    }
+    if let Some(before) = query.before_us {
+        sql.push(" AND text_message.time_us < ").push_bind(before);
+    }
+    if let Some(search) = &query.search {
+        if search.chars().count() >= TRIGRAM {
+            // A phrase, quoted, which the trigram index finds anywhere in a
+            // text or a name, ignoring case.
+            let phrase = format!("\"{}\"", search.replace('"', "\"\""));
+            sql.push(
+                " AND text_message.packet_id IN \
+                 (SELECT rowid FROM text_message_fts WHERE text_message_fts MATCH ",
+            )
+            .push_bind(phrase)
+            .push(")");
+        } else {
+            // Too short for the index: literally, in any alphabet's case.
+            let pattern = format!("(?i){}", regex::escape(search));
+            sql.push(" AND (text_message.text REGEXP ")
+                .push_bind(pattern.clone())
+                .push(" OR text_message.sender_name REGEXP ")
+                .push_bind(pattern)
+                .push(")");
+        }
+    }
+    sql.push(" ORDER BY text_message.time_us DESC, text_message.packet_id DESC LIMIT ")
+        .push_bind(query.limit);
+    sql.build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("listing messages")
+}
+
+pub async fn message_channels(pool: &SqlitePool) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT name FROM channel WHERE NOT hidden AND EXISTS \
+         (SELECT 1 FROM text_message WHERE text_message.channel_id = channel.id) ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
+    .context("listing the channels with messages")
 }
 
 pub async fn latest_flood_adverts(

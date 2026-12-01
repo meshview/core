@@ -132,6 +132,7 @@ CREATE INDEX idx_text_message_channel_id_time_us ON text_message (channel_id, ti
 -- superuser.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX idx_text_message_text ON text_message USING gin (text gin_trgm_ops);
+CREATE INDEX idx_text_message_sender_name ON text_message USING gin (sender_name gin_trgm_ops);
 
 CREATE TABLE job_run (
 	id BIGSERIAL NOT NULL,

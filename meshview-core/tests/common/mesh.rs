@@ -425,6 +425,12 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     // The mesh's links, and how many packets there are.
     answers.push(untimed(get("/api/v1/links".into()).await));
     answers.push(get("/api/v1/packets/count".into()).await);
+    // The messages: all, by a name's piece, by a piece too short for the
+    // index, by channel, and the channels.
+    for query in ["", "search=BEA", "search=os", "channel=%23vigo"] {
+        answers.push(untimed(get(format!("/api/v1/messages?{query}")).await));
+    }
+    answers.push(get("/api/v1/messages/channels".into()).await);
     answers
 }
 

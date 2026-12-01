@@ -175,21 +175,23 @@ CREATE TABLE text_message (
 CREATE INDEX idx_text_message_time_us ON text_message (time_us);
 CREATE INDEX idx_text_message_channel_id_time_us ON text_message (channel_id, time_us);
 
--- The words in the texts, three characters at a time, so that any piece of a
--- text three characters or longer is found without reading every text, in any
--- alphabet's case. The index holds no copy of the texts: it reads them from
--- text_message, which the triggers keep it in step with.
+-- The words in the texts and the names they are sent under, three characters
+-- at a time, so that any piece of either three characters or longer is found
+-- without reading every message, in any alphabet's case. The index holds no
+-- copy of them: it reads them from text_message, which the triggers keep it in
+-- step with.
 CREATE VIRTUAL TABLE text_message_fts USING fts5 (
-	text, content = 'text_message', content_rowid = 'packet_id', tokenize = 'trigram'
+	text, sender_name, content = 'text_message', content_rowid = 'packet_id', tokenize = 'trigram'
 );
 CREATE TRIGGER text_message_fts_insert AFTER INSERT ON text_message
 BEGIN
-	INSERT INTO text_message_fts (rowid, text) VALUES (new.packet_id, new.text);
+	INSERT INTO text_message_fts (rowid, text, sender_name)
+	VALUES (new.packet_id, new.text, new.sender_name);
 END;
 CREATE TRIGGER text_message_fts_delete AFTER DELETE ON text_message
 BEGIN
-	INSERT INTO text_message_fts (text_message_fts, rowid, text)
-	VALUES ('delete', old.packet_id, old.text);
+	INSERT INTO text_message_fts (text_message_fts, rowid, text, sender_name)
+	VALUES ('delete', old.packet_id, old.text, old.sender_name);
 END;
 
 -- Each run of a daily job: when it started and ended, how it went, and its

@@ -111,6 +111,29 @@ async fn the_packets_are_answered_as_read() {
     assert_eq!(nodes[18]["links"].as_array().unwrap().len(), 1);
     assert!(nodes[18]["unnamed"].as_i64().unwrap() > 0);
     assert!(nodes[19]["packets"].as_i64().unwrap() > 0);
+    // Three messages read, latest first, as their senders said them.
+    let said = |answer: &serde_json::Value| -> Vec<String> {
+        answer["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|message| {
+                format!(
+                    "{}: {}",
+                    message["sender"].as_str().unwrap(),
+                    message["text"].as_str().unwrap()
+                )
+            })
+            .collect()
+    };
+    assert_eq!(said(&nodes[20]).len(), 3);
+    assert_eq!(said(&nodes[21]), ["Bea: probando"]);
+    assert_eq!(said(&nodes[22]).len(), 2);
+    assert_eq!(nodes[23]["messages"][0]["channel"], "#vigo");
+    assert_eq!(
+        nodes[24]["channels"],
+        json!(["#galicia", "#vigo", "Public"])
+    );
     // Its adverts are signed in 1970: a clock never set, and nothing else.
     assert_eq!(
         nodes[13]["checks"],

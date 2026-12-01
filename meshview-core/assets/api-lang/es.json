@@ -218,5 +218,19 @@
   "The count": "El recuento",
   "The links, maybe none": "Los enlaces, quizá ninguno",
   "They could not be counted": "No se pudieron contar",
-  "`hours` is not an integer": "`hours` no es un número entero"
+  "`hours` is not an integer": "`hours` no es un número entero",
+  "A parameter is not an integer": "Un parámetro no es un número entero",
+  "Channels of the messages": "Canales de los mensajes",
+  "Messages": "Mensajes",
+  "Only messages first heard after this time, in microseconds since the epoch.": "Solo los mensajes oídos por primera vez después de este momento, en microsegundos desde la época.",
+  "Only messages first heard before this time, in microseconds since the epoch: the page cursor.": "Solo los mensajes oídos por primera vez antes de este momento, en microsegundos desde la época: el cursor de página.",
+  "Only messages of the channel of this name, exactly.": "Solo los mensajes del canal con este nombre, exactamente.",
+  "Only messages with this in their text or their sender's name, ignoring case.": "Solo los mensajes que tengan esto en su texto o en el nombre de su remitente, sin distinguir mayúsculas.",
+  "Pages of up to `limit`, older ones by passing `next_before` as `before`; to follow new ones, poll with `since` set to the `latest_time_us` of the previous answer.": "Páginas de hasta `limit`, y las más antiguas pasando `next_before` como `before`; para seguir los nuevos, consulte con `since` igual al `latest_time_us` de la respuesta anterior.",
+  "The channels": "Los canales",
+  "The channels shown that have messages, by name: for the chat's filter, which can find them whenever they were sent.": "Los canales que se muestran y tienen mensajes, por nombre: para el filtro del chat, que puede encontrarlos los enviaran cuando los enviaran.",
+  "The latest messages of the group channels read, but those of the channels hidden: their text, the name they were sent under, which is only what the text says before its colon and anybody with the channel's key can write, the time the sender's clock gave them, and when they were first heard.": "Los últimos mensajes de los canales de grupo que se leen, salvo los de los canales ocultos: su texto, el nombre con el que se enviaron, que es solo lo que dice el texto antes de los dos puntos y que cualquiera con la clave del canal puede escribir, la hora que les dio el reloj del remitente y cuándo se oyeron por primera vez.",
+  "The messages of the group channels read": "Los mensajes de los canales de grupo que se leen",
+  "The messages, latest first": "Los mensajes, primero los más recientes",
+  "`search` is looked for, ignoring case in any alphabet, in the texts and in the names; one of three characters or more is found by an index, however many messages there are.": "`search` se busca, sin distinguir mayúsculas en ningún alfabeto, en los textos y en los nombres; una de tres caracteres o más se encuentra mediante un índice, por muchos mensajes que haya."
 }
