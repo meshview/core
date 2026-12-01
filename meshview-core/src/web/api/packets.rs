@@ -29,7 +29,7 @@ pub fn packet_id(id: i64) -> String {
 }
 
 /// A packet id back, from its hexadecimal.
-fn parse_packet_id(text: &str) -> Option<i64> {
+pub(crate) fn parse_packet_id(text: &str) -> Option<i64> {
     let text = text.trim();
     (text.len() == 16)
         .then(|| u64::from_str_radix(text, 16).ok())

@@ -20,7 +20,7 @@
 <section class="error-card">
     <span class="error-code" aria-hidden="true">404</span>
     <h1>{{ error_message | tr }}</h1>
-    <p>{{ "The address you followed does not exist, or it has moved." | tr }}</p>
+    <p>{% if error_text %}{{ error_text | tr }}{% else %}{{ "The address you followed does not exist, or it has moved." | tr }}{% endif %}</p>
 
     {% if error_details %}
     <details class="error-details">

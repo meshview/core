@@ -116,3 +116,72 @@ async fn the_packets_are_answered_as_read() {
 
     sqlite::close_writer(pool).await;
 }
+
+/// A node or a packet that is not there is a 404, said in the visitor's
+/// language; one that is, its page.
+#[tokio::test]
+async fn a_node_or_packet_not_there_is_a_404() {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode, header};
+    use http_body_util::BodyExt;
+    use meshview_core::app::Role;
+    use meshview_core::config::Config;
+    use meshview_core::db::Reader;
+    use meshview_core::state::{AppState, CHECK_DATABASE, Readiness};
+    use tower::ServiceExt;
+
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("core.db"))
+        .await
+        .unwrap();
+    common::mesh::scenario(pool.clone().into()).await;
+    let state = AppState::new(
+        std::sync::Arc::new(Readiness::new([CHECK_DATABASE])),
+        Config::default(),
+    );
+    let _ = state.reader.set(Reader::new(pool.clone()));
+    let app = meshview_core::web::router(Role::Serve, state);
+    let get = async |uri: String| {
+        app.clone()
+            .oneshot(
+                Request::get(uri)
+                    .header(header::ACCEPT_LANGUAGE, "es")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    };
+
+    let repeater = common::mesh::public_hex(&common::mesh::key(3));
+    let packets = common::mesh::api_answers(pool.clone().into()).await;
+    let packet = packets[0][0]["id"].as_str().unwrap().to_string();
+    for (path, status) in [
+        (format!("/node/{repeater}"), StatusCode::OK),
+        (format!("/packet/{packet}"), StatusCode::OK),
+        (format!("/node/{}", "00".repeat(32)), StatusCode::NOT_FOUND),
+        ("/node/zzz".to_string(), StatusCode::NOT_FOUND),
+        (
+            "/packet/0000000000000000".to_string(),
+            StatusCode::NOT_FOUND,
+        ),
+        ("/packet/123".to_string(), StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(get(path.clone()).await.status(), status, "{path}");
+    }
+    let text = |response: axum::response::Response| async move {
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    assert!(
+        text(get("/node/zzz".into()).await)
+            .await
+            .contains("Nodo no encontrado")
+    );
+    assert!(
+        text(get("/packet/123".into()).await)
+            .await
+            .contains("Paquete no encontrado")
+    );
+    sqlite::close_writer(pool).await;
+}

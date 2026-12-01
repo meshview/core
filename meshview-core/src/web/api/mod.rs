@@ -9,7 +9,7 @@ pub mod params;
 mod health;
 pub(crate) mod lang;
 mod nodes;
-mod packets;
+pub(crate) mod packets;
 pub(crate) mod site_config;
 pub mod version;
 
