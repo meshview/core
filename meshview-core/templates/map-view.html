@@ -1,0 +1,1803 @@
+{% extends "base.html" %}
+{% block leaflet %}{% include "leaflet.html" %}{% endblock %}
+
+{% block body_class %}{{ "mesh-dashboard" if dashboard else "mesh-map-only" }}{% endblock %}
+
+{% block css %}
+<script>
+// ?kiosk, with or without a value: the map alone, filling the screen.
+if (new URLSearchParams(location.search).has('kiosk')) {
+    document.documentElement.classList.add('mesh-kiosk');
+    {% if map_kiosk_lock %}document.documentElement.classList.add('mesh-kiosk-locked');{% endif %}
+}
+</script>
+<style>
+/* ---- Home and map ---------------------------------------------------------
+   On wide screens the map fills everything between the header and the footer,
+   and the rest floats over it: on Home the figures along the top, the node list
+   on the left and the live traffic along the bottom, each of the two folding
+   away. On phones it all stacks: figures, map, filters, nodes, traffic. */
+
+/* Map pieces drawn by the scripts. */
+.blinking-tooltip { background:var(--mesh-surface); color:var(--mesh-text); border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-xs); padding:3px 7px; font-size:12px; box-shadow:var(--mesh-shadow-float); }
+.blinking-tooltip.text-packet { animation:textPulse 1.1s ease-in-out 6; border-color:#ff8c00; }
+@keyframes textPulse { 50% { box-shadow:0 4px 14px rgba(255,140,0,.45); } }
+.mesh-map-panel { --packet-reach-color:#1f2937; }
+[data-theme="dark"] .mesh-map-panel { --packet-reach-color:#38bdf8; }
+.packet-seen-trace { stroke:var(--packet-reach-color); stroke-dasharray:0.01px var(--packet-trace-gap, 999px); stroke-linecap:round; animation:packetTrace var(--packet-trace-duration, 3.25s) linear 1 forwards; }
+.packet-seen-trace.packet-seen-outline { stroke:#fff; }
+.packet-seen-landing { stroke:var(--packet-reach-color); fill:var(--packet-reach-color); filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px var(--packet-reach-color)); transform-box:fill-box; transform-origin:center; animation:packetSeenLanding 1.4s ease-out 1 forwards; }
+@keyframes packetTrace { from { stroke-dashoffset:0; } to { stroke-dashoffset:calc(-1 * var(--packet-trace-distance, 1000px)); } }
+@keyframes packetSeenLanding {
+    from { stroke-opacity:1; fill-opacity:.4; transform:scale(.4); }
+    40% { stroke-opacity:.85; fill-opacity:.18; transform:scale(1); }
+    to { stroke-opacity:0; fill-opacity:0; transform:scale(1.8); }
+}
+
+/* Floating cards: on the map, and the map's own controls, framed alike. */
+.mesh-float { background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); }
+.mesh-map-panel .leaflet-bar,.mesh-map-panel .leaflet-control-layers { border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); background-clip:padding-box; overflow:hidden; }
+.mesh-map-panel .leaflet-bar a { width:36px; height:36px; line-height:36px; border-bottom-color:var(--mesh-border); color:var(--mesh-text); }
+.mesh-map-panel .leaflet-control-layers-toggle { width:40px; height:40px; }
+.mesh-map-panel .leaflet-control-layers-expanded { padding:10px 12px; font-size:13px; }
+
+/* Map tools (fit, share): icon buttons under the layer picker. */
+.mesh-map-tools { display:flex; flex-direction:column; background:var(--mesh-surface); }
+.mesh-map-tools button { display:flex; align-items:center; justify-content:center; width:40px; height:40px; padding:0; border:0; border-bottom:1px solid var(--mesh-border); background:var(--mesh-surface); color:var(--mesh-primary); }
+.mesh-map-tools button:last-child { border-bottom:0; }
+.mesh-map-tools button:hover { background:var(--mesh-surface-2); }
+.mesh-map-tools .ti { font-size:17px; }
+.mesh-map-tools button.is-copied .ti { color:var(--mesh-live); }
+.mesh-map-tool-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+/* Full screen: the way in, or, in kiosk mode, the way out. */
+.mesh-map-tools svg { width:17px; height:17px; }
+#kiosk-button[aria-pressed="true"] .kiosk-enter, #kiosk-button:not([aria-pressed="true"]) .kiosk-exit { display:none; }
+/* How long ago the nodes shown were heard: a clock whose choices open to its
+   left, out of the bar, which clips what overflows it. Tinted while the choice
+   is not the usual one. */
+#age-button[aria-pressed="true"] { background:rgba(var(--mesh-primary-rgb),.14); }
+.mesh-map-age-options { position:absolute; right:calc(100% + 6px); display:flex; height:40px; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); background:var(--mesh-surface); overflow:hidden; }
+.mesh-map-age-options[hidden] { display:none; }
+.mesh-map-age-options button { padding:0 11px; border:0; border-right:1px solid var(--mesh-border); background:var(--mesh-surface); color:var(--mesh-text); font:inherit; font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer; }
+.mesh-map-age-options button:last-child { border-right:0; }
+.mesh-map-age-options button:hover { background:var(--mesh-surface-2); }
+.mesh-map-age-options button[aria-pressed="true"] { color:var(--mesh-primary); font-weight:700; }
+[data-style="technical"] .mesh-map-age-options { border-radius:var(--mesh-radius-sm); }
+
+/* Legend, beside the zoom. */
+.map-overlay > summary { display:flex; align-items:center; gap:6px; list-style:none; cursor:pointer; }
+.map-overlay > summary::-webkit-details-marker { display:none; }
+.map-overlay > summary::after { content:""; flex-shrink:0; width:12px; height:12px; margin-left:auto; background:currentColor; opacity:.6; -webkit-mask:url(/static/vendor/tabler-icons-3.51.0/icons/outline/chevron-right.svg) center / contain no-repeat; mask:url(/static/vendor/tabler-icons-3.51.0/icons/outline/chevron-right.svg) center / contain no-repeat; transition:transform .15s ease; }
+.map-overlay[open] > summary::after { transform:rotate(90deg); }
+.map-overlay-count { display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px; border-radius:var(--mesh-radius-pill); background:var(--mesh-primary); color:var(--mesh-on-primary); font-size:11px; font-weight:700; }
+#map-load-status:empty { display:none; }
+#map-load-status { position:absolute; top:12px; left:50%; z-index:900; transform:translateX(-50%); margin:0; padding:8px 12px; color:var(--mesh-danger); }
+
+/* Home's legend, among the filters after a thin divider. */
+.map-filter-divider { align-self:stretch; flex-shrink:0; width:1px; margin:-8px 6px; background:var(--mesh-border); }
+.map-legend-inline { display:inline-flex; flex-direction:column; align-items:flex-start; flex-shrink:0; align-self:center; gap:5px; padding:0; font-size:12px; line-height:1.4; color:var(--mesh-nav-text); }
+/* The pills keep to their side, wrapping among themselves. */
+.map-filter-pills { display:flex; align-items:center; flex-wrap:wrap; gap:6px; flex:1 1 auto; min-width:0; }
+.map-legend-item { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+.map-legend-line { display:inline-block; width:16px; height:3px; border-radius:2px; }
+.map-legend-line.is-one-way { height:0; border-top:3px dashed #64748b; border-radius:0; }
+@media(max-width:1199px) { .map-filter-divider { display:none; } .map-legend-inline { width:100%; flex-direction:row; flex-wrap:wrap; gap:4px 16px; padding:2px 4px 4px; } .map-filter-pills { flex-basis:100%; } }
+
+/* Filters: pills, the checkbox and its text never apart. */
+#filter-container { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:8px; }
+@media(min-width:1200px) { #filter-container { flex-wrap:nowrap; } }
+/* The legend and the filters fold away into the button before them, on wide screens. */
+.map-legend-toggle { display:none; }
+@media(min-width:1200px) {
+    .map-legend-toggle { display:flex; align-items:center; justify-content:center; flex-shrink:0; align-self:stretch; width:22px; margin:-8px 0 -8px -8px; padding:0; border:0; border-radius:var(--mesh-radius) 0 0 var(--mesh-radius); background:transparent; color:var(--mesh-muted); }
+    .map-legend-toggle:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
+    .map-legend-toggle svg { width:16px; height:16px; transition:transform .2s ease; }
+    #filter-container.is-folded .map-legend-toggle svg { transform:rotate(180deg); }
+    /* Folded, only the button shows, for more map. The legend and the pills stay,
+       with no width and unseen, so the panel keeps the height they give it. */
+    #filter-container.is-folded { gap:0; }
+    #filter-container.is-folded .map-filter-divider { display:none; }
+    #filter-container.is-folded :is(.map-legend-inline,.map-filter-pills) { flex:0 0 0; width:0; overflow:hidden; visibility:hidden; }
+    #filter-container.is-folded .map-filter-pills { flex-wrap:nowrap; }
+    #filter-container.is-folded .map-legend-toggle { width:32px; margin:-8px; border-radius:var(--mesh-radius); }
+}
+.map-filter-group { display:contents; }
+.map-filter-group:empty { display:none; }
+.map-filter { display:inline-flex; align-items:center; gap:7px; height:32px; margin:0; padding:0 12px 0 10px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-pill); background:var(--mesh-surface); font-size:13px; font-weight:500; white-space:nowrap; cursor:pointer; user-select:none; }
+.map-filter:has(input:checked) { background:var(--mesh-soft); border-color:var(--mesh-hover); }
+.map-filter:hover { border-color:var(--mesh-muted); }
+.map-filter input { margin:0; }
+.map-filter:has(input:focus-visible) { outline:2px solid var(--mesh-primary); outline-offset:2px; }
+.map-filter-dot { flex-shrink:0; width:9px; height:9px; border-radius:3px; background:var(--chip-color,#6c757d); box-shadow:inset 0 0 0 1px rgba(0,0,0,.18); }
+.map-filter-reset { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 10px; border:0; border-radius:var(--mesh-radius-sm); background:transparent; color:var(--mesh-primary); font-size:13px; font-weight:600; white-space:nowrap; }
+.map-filter-reset:hover { background:var(--mesh-soft); }
+/* The map's attribution: in the footer on wide screens, small in the map's
+   corner (meshview.css) on narrow ones. */
+.mesh-footer-attribution { display:none; }
+.mesh-footer-attribution a { color:inherit; }
+.mesh-footer-attribution a:hover { color:var(--mesh-primary); text-decoration:none; }
+@media(pointer:coarse) { .map-filter,.map-filter-reset { height:34px; border-radius:var(--mesh-radius-pill); } }
+
+
+/* Picker for overlapping nodes: a popup in a pane above the controls. */
+.leaflet-pane.node-picker-pane { z-index:1100; }
+.mesh-node-picker .leaflet-popup-content-wrapper { padding:4px; border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow); }
+.mesh-node-picker .leaflet-popup-content { margin:0; width:260px !important; max-width:calc(100vw - 64px); }
+.node-picker-head { display:flex; align-items:center; gap:8px; padding:2px 2px 2px 8px; }
+.mesh-node-picker .node-picker-title { flex:1; margin:0; color:var(--mesh-muted); font-size:12px; font-weight:500; }
+.node-picker-zoom { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; border:0; border-radius:var(--mesh-radius-xs); background:transparent; color:var(--mesh-muted); }
+.node-picker-zoom:hover { background:var(--mesh-hover); color:var(--mesh-text); }
+.node-picker-list { display:flex; flex-direction:column; gap:1px; overflow-y:auto; margin:0; padding:0; list-style:none; }
+.node-picker-item { display:grid; grid-template-columns:10px minmax(0,1fr) auto; align-items:center; gap:9px; width:100%; min-height:40px; padding:6px 8px; border:0; border-radius:var(--mesh-radius-xs); background:transparent; font-size:13px; line-height:1.3; text-align:left; }
+.node-picker-item:hover,.node-picker-item:focus-visible { background:var(--mesh-hover); }
+.node-picker-dot { width:10px; height:10px; border-radius:50%; background:var(--node-color); box-shadow:0 0 0 1px #fff, 0 0 0 2px rgba(0,0,0,.18); }
+.node-picker-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.node-picker-name strong { font-weight:600; margin-right:6px; }
+.node-picker-name span,.node-picker-seen { color:var(--mesh-muted); font-size:12px; white-space:nowrap; }
+
+
+/* ---- Node list and inspector ---- */
+.mesh-node-panel { display:flex; flex-direction:column; overflow:hidden; min-width:0; }
+.mesh-node-browser { display:flex; flex-direction:column; min-height:0; flex:1; }
+.mesh-node-browser-body { display:flex; flex-direction:column; flex:1; min-height:0; }
+.mesh-panel-title { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:52px; padding:8px 14px; border-bottom:1px solid var(--mesh-border); }
+.mesh-panel-title h2 { margin:0; font-size:15px; }
+.mesh-count { padding:2px 9px; border-radius:var(--mesh-radius-pill); background:var(--mesh-soft); color:var(--mesh-primary); font-size:12.5px; font-weight:600; }
+.mesh-panel-toggle { display:inline-flex; align-items:center; gap:8px; padding:0; border:0; background:none; font:inherit; text-align:left; }
+.mesh-panel-toggle svg { width:18px; height:18px; color:var(--mesh-muted); transition:transform .2s ease; }
+.mesh-panel-toggle[aria-expanded="false"] svg { transform:rotate(-90deg); }
+.mesh-node-panel:has(.mesh-node-browser-body[hidden]) .mesh-panel-title { border-bottom:0; }
+.mesh-search-row { position:relative; display:flex; align-items:center; padding:12px 14px; border-bottom:1px solid var(--mesh-border); }
+.mesh-search-row svg { position:absolute; left:26px; width:17px; height:17px; color:var(--mesh-muted); pointer-events:none; }
+.mesh-search { width:100%; height:var(--mesh-control); padding:0 64px 0 36px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); font-size:13.5px; }
+.mesh-search-row .mesh-count { position:absolute; right:22px; pointer-events:none; }
+/* Beside the map the list needs no heading: the search, with its count, is it.
+   Under the map it keeps its heading, to fold it away. */
+@media(min-width:1200px) { .mesh-node-browser > .mesh-panel-title { display:none; } }
+@media(max-width:1199px) { .mesh-search-row .mesh-count { display:none; } .mesh-search { padding-right:12px; } }
+.mesh-node-list { flex:1; min-height:0; overflow:auto; }
+.mesh-node-row { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:8px 14px; border:0; border-bottom:1px solid var(--mesh-border-soft); background:transparent; text-align:left; }
+.mesh-node-row:hover,.mesh-node-row:focus-visible { background:var(--mesh-surface-2); }
+.mesh-node-copy { flex:1; min-width:0; }
+.mesh-node-copy strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:600; }
+.mesh-node-copy small { display:block; margin-top:2px; font-size:12px; color:var(--mesh-muted); }
+.mesh-node-role { flex-shrink:0; font-size:11.5px; color:var(--mesh-muted); }
+.mesh-empty { margin:0; padding:20px 16px; color:var(--mesh-muted); font-size:13px; }
+.mesh-node-inspector { overflow:auto; }
+#mesh-node-inspector > .mesh-panel-title { position:sticky; top:0; z-index:5; background:var(--mesh-surface); transition:transform .2s ease; }
+#mesh-node-inspector > .mesh-panel-title.is-hidden { transform:translateY(-100%); }
+.mesh-inspector-back,.mesh-traffic-control { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 12px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); font-size:13px; white-space:nowrap; }
+.mesh-inspector-back:hover,.mesh-traffic-control:hover { background:var(--mesh-surface-2); }
+.mesh-traffic-icon { width:32px; padding:0; }
+.mesh-traffic-icon .ti { font-size:16px; }
+/* The last packet's own padding is the bottom margin: no more under it. */
+.mesh-inspector-body { padding:14px 16px 6px; }
+.mesh-inspector-title { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.mesh-inspector-name { margin:0 0 4px; font-size:17px; overflow-wrap:anywhere; }
+.mesh-inspector-meta { margin:0 0 14px; font-size:12px; color:var(--mesh-muted); overflow-wrap:anywhere; }
+.mesh-inspector-facts { display:grid; grid-template-columns:90px minmax(0,1fr); gap:8px; margin:0; font-size:12.5px; }
+.mesh-inspector-facts dt { color:var(--mesh-muted); font-weight:500; }
+.mesh-inspector-facts dd { margin:0; overflow-wrap:anywhere; }
+.mesh-inspector-section { margin:18px 0 10px; padding-top:14px; border-top:1px solid var(--mesh-border); font-size:11.5px; font-weight:650; letter-spacing:.05em; text-transform:uppercase; color:var(--mesh-muted); }
+.mesh-inspector-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; font-size:13px; font-weight:600; }
+.mesh-inspector-packet { display:block; margin:0 -8px; padding:9px 8px; border-bottom:1px solid var(--mesh-border-soft); border-radius:var(--mesh-radius-xs); color:var(--mesh-text); font-size:12.5px; text-decoration:none; }
+.mesh-inspector-packet:last-child { border-bottom:0; }
+a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--mesh-text); text-decoration:none; }
+.mesh-inspector-packet-top { display:flex; align-items:center; gap:8px; min-width:0; }
+.mesh-inspector-packet-peer { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--mesh-muted); }
+.mesh-inspector-packet-time { flex-shrink:0; color:var(--mesh-muted); }
+.mesh-inspector-packet small { display:block; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mesh-inspector-note { margin:8px 0; font-size:12.5px; color:var(--mesh-muted); }
+.mesh-inspector-telemetry { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+/* Two to a row; one left alone fills its row. */
+.mesh-inspector-telemetry > div:last-child:nth-child(odd) { grid-column:span 2; }
+.mesh-inspector-telemetry > div { display:flex; flex-direction:column; justify-content:space-between; padding:10px; border-radius:var(--mesh-radius-sm); background:var(--mesh-surface-2); border:1px solid var(--mesh-border-soft); }
+.mesh-inspector-telemetry strong { margin-top:2px; font-size:18px; line-height:1.25; }
+.mesh-inspector-telemetry div > span { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--mesh-muted); }
+.mesh-inspector-telemetry .ti { width:14px; height:14px; color:var(--mesh-primary); }
+
+/* ---- Live traffic ---- */
+.mesh-traffic { display:flex; flex-direction:column; overflow:hidden; }
+.mesh-traffic .mesh-panel-title { flex-wrap:wrap; justify-content:flex-start; row-gap:8px; }
+/* Title, then status and channel, then the buttons; on phones the title and the
+   buttons share the first line, and status and channel take the second. */
+.mesh-traffic-tools { display:flex; align-items:center; flex-wrap:wrap; gap:10px; flex:1; min-width:0; }
+.mesh-traffic-tools select { margin-left:auto; }
+.mesh-traffic-actions { display:flex; align-items:center; gap:8px; }
+#map-traffic-type { height:32px; max-width:200px; padding:0 8px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); font-size:13px; }
+.mesh-traffic-list { flex:1; min-height:0; overflow:auto; }
+.mesh-traffic-list:has(> .card-table.is-cards) { padding:12px; background:var(--mesh-surface-2); }
+.mesh-traffic-table { width:100%; min-width:760px; font-size:13px; }
+.mesh-traffic-table th { position:sticky; top:0; z-index:1; height:32px; padding:0 14px; background:var(--mesh-surface-2); border-bottom:1px solid var(--mesh-border); color:var(--mesh-muted); font-size:11.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; text-align:left; }
+.mesh-traffic-table td { height:38px; padding:4px 14px; border-bottom:1px solid var(--mesh-border-soft); vertical-align:middle; }
+.mesh-traffic-row:hover { background:var(--mesh-surface-2); }
+.mesh-traffic-table a { color:var(--mesh-text); font-weight:500; }
+.mesh-traffic-table .c-id a { color:var(--mesh-primary); font-weight:400; }
+.mesh-traffic-time { white-space:nowrap; color:var(--mesh-muted); }
+.mesh-traffic-table .c-id { white-space:nowrap; }
+.mesh-traffic-payload td { background:var(--mesh-surface-2); }
+.mesh-traffic-payload pre { margin:0; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.7 var(--mesh-mono); }
+.mesh-traffic-fold { display:inline-flex; align-items:center; gap:8px; padding:0; border:0; background:none; font:inherit; font-size:15px; font-weight:650; }
+.mesh-traffic-fold svg { width:18px; height:18px; color:var(--mesh-muted); transition:transform .2s ease; }
+.mesh-traffic.is-folded .mesh-traffic-fold svg { transform:rotate(-90deg); }
+.mesh-traffic.is-folded :is(.mesh-traffic-list,.mesh-traffic-note) { display:none; }
+.mesh-traffic.is-folded .mesh-panel-title { border-bottom:0; }
+.mesh-traffic-note { margin:0; padding:8px 14px; border-top:1px solid var(--mesh-border-soft); font-size:12px; color:var(--mesh-muted); }
+
+/* ---- Wide screens: the map under everything ---- */
+@media(min-width:1200px) {
+    body:is(.mesh-dashboard,.mesh-map-only) { height:100dvh; overflow:hidden; }
+    :is(.mesh-dashboard,.mesh-map-only) .mesh-content { position:relative; flex:1 1 auto; min-height:0; max-width:none; padding:0; }
+    :is(.mesh-dashboard,.mesh-map-only) :is(.mesh-explorer,.mesh-map-panel) { position:absolute; inset:0; }
+    #map-wrapper,#map { height:100%; }
+
+    .mesh-dashboard { --side:352px; --top:118px; --bottom:296px; }
+    .mesh-dashboard:has(.mesh-traffic.is-folded) { --bottom:84px; }
+    .mesh-dashboard .mesh-metrics { position:absolute; z-index:1000; top:16px; left:var(--side); right:16px; }
+    .mesh-dashboard .mesh-node-panel { position:absolute; z-index:1000; top:16px; left:16px; bottom:16px; width:320px; }
+    .mesh-dashboard .mesh-node-panel:has(.mesh-node-browser-body[hidden]) { bottom:auto; }
+    .mesh-dashboard .mesh-traffic { position:absolute; z-index:1000; left:var(--side); right:16px; bottom:16px; height:264px; }
+    .mesh-dashboard .mesh-traffic.is-folded { height:auto; }
+    .mesh-dashboard .mesh-map-panel .leaflet-top { top:calc(var(--top) - 10px); }
+    .mesh-dashboard .mesh-map-panel .leaflet-left { left:calc(var(--side) - 10px); }
+    /* The attribution goes to the footer, which these pages always show. */
+    .mesh-map-panel .leaflet-control-attribution { display:none; }
+    .mesh-footer-attribution { display:inline; }
+    .mesh-dashboard #filter-container { position:absolute; z-index:1000; left:var(--side); bottom:var(--bottom); max-width:calc(100% - var(--side) - 16px); }
+
+    .mesh-map-only #filter-container { position:absolute; z-index:1000; left:16px; bottom:16px; max-width:calc(100% - 220px); }
+}
+
+/* ---- Phones and narrow windows: stacked ---- */
+@media(max-width:1199px) {
+    .mesh-dashboard .mesh-content { display:flex; flex-direction:column; gap:12px; }
+    .mesh-explorer { display:flex; flex-direction:column; gap:12px; }
+    .mesh-map-panel { order:-1; overflow:hidden; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
+    #map-wrapper { position:relative; height:60dvh; min-height:320px; }
+    #map { height:100%; }
+    .mesh-map-only #map-wrapper { height:calc(100dvh - 52px - 120px); }
+    .mesh-node-list { max-height:360px; }
+    #filter-container { border:0; border-top:1px solid var(--mesh-border); border-radius:0; box-shadow:none; }
+    .mesh-traffic-list { max-height:70vh; }
+    .mesh-traffic .mesh-panel-title h2 { flex:1; }
+    .mesh-traffic-tools { order:3; flex-basis:100%; }
+    /* The type first and the status at the end, so that "live" does not show twice, one above the other. */
+    .mesh-traffic-tools select { order:-1; margin-left:0; }
+    .mesh-traffic-tools .live-status { margin-left:auto; }
+    .mesh-traffic-fold:disabled { color:inherit; cursor:default; }
+    .mesh-traffic-fold:disabled svg { display:none; }
+    .map-filter { height:30px; padding:0 10px 0 8px; font-size:12.5px; }
+}
+
+/* ---- The map page below wide screens: as on them, and as the mesh graphs,
+   the map under the header with the cards floating over it; the footer in
+   view, or, on phones, under the map. ---- */
+@media(max-width:1199px) {
+    body.mesh-map-only { height:100dvh; overflow:hidden; }
+    .mesh-map-only .mesh-content { position:relative; flex:1 1 auto; min-height:0; max-width:none; padding:0; }
+    .mesh-map-only .mesh-map-panel { position:absolute; inset:0; border:0; border-radius:0; }
+    .mesh-map-only #map-wrapper { height:100%; min-height:0; }
+    /* The filters: the fold down their left, the legend over the pills. */
+    .mesh-map-only #filter-container { position:absolute; z-index:1000; left:12px; bottom:12px; display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:6px 10px; max-width:calc(100% - 220px); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); }
+    .mesh-map-only .map-legend-inline,.mesh-map-only .map-filter-pills { grid-column:2; }
+    .mesh-map-only .map-legend-inline { padding:2px 0 0; }
+    .mesh-map-only .map-legend-toggle { display:flex; align-items:center; justify-content:center; grid-row:1 / span 2; align-self:stretch; width:22px; margin:-8px 0 -8px -8px; padding:0; border:0; border-radius:var(--mesh-radius) 0 0 var(--mesh-radius); background:transparent; color:var(--mesh-muted); }
+    .mesh-map-only .map-legend-toggle:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
+    .mesh-map-only .map-legend-toggle svg { width:16px; height:16px; transition:transform .2s ease; }
+    .mesh-map-only #filter-container.is-folded { display:flex; }
+    .mesh-map-only #filter-container.is-folded :is(.map-legend-inline,.map-filter-pills) { display:none; }
+    .mesh-map-only #filter-container.is-folded .map-legend-toggle { width:32px; height:32px; margin:-8px; border-radius:var(--mesh-radius); }
+    .mesh-map-only #filter-container.is-folded .map-legend-toggle svg { transform:rotate(180deg); }
+}
+/* With the footer in view, the attribution goes there, as on wide screens. */
+@media(min-width:701px) and (max-width:1199px) {
+    .mesh-map-only .mesh-map-panel .leaflet-control-attribution { display:none; }
+    body.mesh-map-only .mesh-footer-attribution { display:inline; }
+}
+@media(max-width:700px) {
+    body.mesh-map-only { height:auto; overflow:visible; }
+    .mesh-map-only .mesh-content { flex:none; height:calc(100dvh - 52px); min-height:420px; }
+    .mesh-map-only #filter-container { left:10px; bottom:10px; max-width:calc(100% - 20px); }
+}
+
+/* The footer cannot hold the attribution on one line: it stays in the map. */
+body.mesh-attribution-in-map .mesh-footer-attribution { display:none; }
+body.mesh-attribution-in-map .mesh-map-panel .leaflet-control-attribution { display:block; }
+
+/* ---- The map page's node card ---- */
+.mesh-map-only .mesh-node-panel { position:absolute; z-index:1001; top:12px; right:12px; width:290px; max-width:calc(100% - 24px); max-height:calc(100% - 24px); overflow:auto; padding:14px; }
+.mesh-map-only .mesh-node-panel { display:block; }
+.mesh-map-only .mesh-panel-close { position:absolute; top:8px; right:8px; }
+.mesh-map-only .mesh-inspector-short-name { display:inline-block; margin-right:36px; }
+.mesh-map-only .mesh-inspector-name { margin:8px 0 4px; font-size:15px; }
+.mesh-map-only .mesh-inspector-facts { grid-template-columns:72px minmax(0,1fr); gap:5px; }
+.mesh-map-only .mesh-inspector-short-name { font-size:14px; font-weight:650; }
+
+/* ---- Kiosk: the map alone, filling the screen ---- */
+html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
+.mesh-kiosk :is(.mesh-header,.mesh-announcement,.mesh-footer) { display:none; }
+.mesh-kiosk .mesh-content { position:fixed; inset:0; padding:0; max-width:none; }
+.mesh-kiosk :is(.mesh-explorer,.mesh-map-panel) { position:absolute; inset:0; }
+.mesh-kiosk #map-wrapper { height:100%; }
+.mesh-kiosk #share-button { display:none; }
+/* Without the footer, the map credits its tiles itself again. */
+.mesh-kiosk .mesh-map-panel .leaflet-control-attribution { display:block; }
+/* The filters float over the map, as on the map page, at any width. */
+.mesh-kiosk #filter-container { position:absolute; z-index:1000; left:16px; bottom:16px; max-width:calc(100% - 220px); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); }
+/* A kiosk proper (map_kiosk_lock) has no way out of its full screen. */
+.mesh-kiosk-locked.mesh-kiosk #kiosk-button { display:none; }
+</style>
+{% endblock %}
+
+{% block body %}
+{% if dashboard %}
+<h1 class="visually-hidden">{{ "Mesh overview" | tr }}</h1>
+<section class="mesh-metrics mesh-float" aria-label="{{ "Network summary" | tr }}">
+    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v8M16 4.5v7M12 5v16M8 5.5v5M4 6v4M20 8h-16"/></svg></span><strong id="metric-nodes">—</strong><span class="mesh-metric-name">{{ "Recent nodes" | tr }}</span><small>{{ "Seen in the last 3 days" | tr }}</small></div></div>
+    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8l4 -16l3 8h4"/></svg></span><strong id="metric-active">—</strong><span class="mesh-metric-name">{{ "Active nodes" | tr }}</span><small>{{ "Seen in the last 24 hours" | tr }}</small></div></div>
+    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2zM17 17v.01M13 17v.01M15 13v-2M11.75 8.75a4 4 0 0 1 6.5 0M8.5 6.5a8 8 0 0 1 13 0"/></svg></span><strong id="metric-observers">—</strong><span class="mesh-metric-name">{{ "Observers" | tr }}</span><small>{{ "Among recent nodes" | tr }}</small></div></div>
+    <div class="mesh-metric"><div class="mesh-metric-in"><span class="mesh-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9l-8 4.5l-8 -4.5v-9l8 -4.5M12 12l8 -4.5M12 12v9M12 12l-8 -4.5"/></svg></span><strong id="metric-packets">—</strong><span class="mesh-metric-name">{{ "Packets" | tr }}</span><small id="metric-status" role="status" aria-busy="true">{{ "Loading network totals…" | tr }}</small></div></div>
+</section>
+<script>
+// Over the map, the figures' height, which grows when a caption wraps, decides
+// where the map's controls and the room for fitting it start.
+(() => {
+    const strip = document.querySelector(".mesh-metrics");
+    const set = () => document.body.style.setProperty("--top", `${strip.offsetHeight + 28}px`);
+    new ResizeObserver(set).observe(strip);
+    set();
+})();
+</script>
+{% else %}
+<h1 class="visually-hidden">{{ "Network map" | tr }}</h1>
+{% endif %}
+<div class="mesh-explorer">
+{% if dashboard %}
+<aside id="mesh-node-panel" class="mesh-node-panel mesh-float" aria-label="{{ "Node explorer" | tr }}">
+    <div id="mesh-node-browser" class="mesh-node-browser">
+        <div class="mesh-panel-title">
+            <h2><button id="node-panel-toggle" class="mesh-panel-toggle" type="button" aria-expanded="true" aria-controls="mesh-node-browser-body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg>{{ "Network nodes" | tr }}</button></h2>
+            <span class="mesh-count node-result-count">—</span>
+        </div>
+        <div id="mesh-node-browser-body" class="mesh-node-browser-body">
+            <div class="mesh-search-row">
+                <label class="visually-hidden" for="node-search">{{ "Search nodes" | tr }}</label>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6 -6"/></svg>
+                <input id="node-search" class="mesh-search" type="search" placeholder="{{ "Name or public key…" | tr }}" autocomplete="off">
+                <span class="mesh-count node-result-count" aria-hidden="true">—</span>
+            </div>
+            <div id="mesh-node-list" class="mesh-node-list" aria-live="polite"><p class="mesh-empty is-loading">{{ "Loading nodes…" | tr }}</p></div>
+        </div>
+    </div>
+    <section id="mesh-node-inspector" class="mesh-node-inspector" aria-label="{{ "Selected node" | tr }}" hidden>
+        <div class="mesh-panel-title"><h2>{{ "Node inspector" | tr }}</h2><button id="inspector-back" class="mesh-inspector-back" type="button">{{ "← Nodes" | tr }}</button></div>
+        <div class="mesh-inspector-body">
+            <div class="mesh-inspector-title"><h3 id="inspector-name" class="mesh-inspector-name"></h3><button id="inspector-refresh" class="mesh-traffic-control mesh-traffic-icon" type="button" title="{{ "Refresh data" | tr }}" aria-label="{{ "Refresh data" | tr }}"><span class="ti ti-refresh" aria-hidden="true"></span></button></div>
+            <p id="inspector-node-meta" class="mesh-inspector-meta"></p>
+            <dl id="inspector-facts" class="mesh-inspector-facts"></dl>
+            <div class="mesh-inspector-actions"><a id="inspector-node-link" href="/nodelist">{{ "Node details" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a><a id="inspector-radio-link" href="/nodelist">{{ "Radio" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div>
+            <h3 class="mesh-inspector-section" id="inspector-telemetry-title">{{ "Latest observer figures" | tr }}</h3>
+            <div id="inspector-telemetry" aria-live="polite"></div>
+            <h3 class="mesh-inspector-section" id="inspector-recent-title">{{ "Recent packets" | tr }}</h3>
+            <div id="inspector-recent" aria-live="polite"></div>
+        </div>
+    </section>
+</aside>
+{% endif %}
+
+<section class="mesh-map-panel" aria-label="{{ "Network map" | tr }}">
+    <!-- Fit (and, on the map page, how long ago, full screen and share) live in a map control under the layer picker (moved in by script). -->
+    <div id="map-tools-control">
+    <div id="map-tools" class="mesh-map-tools leaflet-bar">
+        <button type="button" id="fit-network" title="{{ "Fit network" | tr }}"><span class="ti ti-focus-centered" aria-hidden="true"></span><span class="mesh-map-tool-label">{{ "Fit network" | tr }}</span></button>
+        {% if not dashboard %}
+        <button type="button" id="age-button" aria-expanded="false" aria-controls="age-options" aria-pressed="false"><span class="ti ti-clock" aria-hidden="true"></span><span id="age-label" class="mesh-map-tool-label"></span></button>
+        <button type="button" id="kiosk-button" title="{{ "Full screen" | tr }}" data-title-exit="{{ "Exit full screen" | tr }}"><svg class="kiosk-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h4v4"/><path d="M14 10l6 -6"/><path d="M8 20h-4v-4"/><path d="M4 20l6 -6"/><path d="M16 20h4v-4"/><path d="M14 14l6 6"/><path d="M8 4h-4v4"/><path d="M4 4l6 6"/></svg><svg class="kiosk-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h4v-4"/><path d="M3 3l6 6"/><path d="M5 15h4v4"/><path d="M3 21l6 -6"/><path d="M19 9h-4v-4"/><path d="M15 9l6 -6"/><path d="M19 15h-4v4"/><path d="M15 15l6 6"/></svg><span class="mesh-map-tool-label">{{ "Full screen" | tr }}</span></button>
+        <button type="button" id="share-button" onclick="shareCurrentView()" title="{{ "Share this view" | tr }}"><span id="share-icon" class="ti ti-link" aria-hidden="true"></span><span id="share-label" class="mesh-map-tool-label">{{ "Share this view" | tr }}</span></button>
+        {% endif %}
+    </div>
+    {% if not dashboard %}
+    <div id="age-options" class="mesh-map-age-options" role="group" aria-label="{{ "How long ago nodes were heard" | tr }}" hidden>
+        <button type="button" data-hours="8">8 h</button><button type="button" data-hours="24">24 h</button><button type="button" data-hours="72">3 d</button><button type="button" data-hours="168">7 d</button>
+    </div>
+    {% endif %}
+    </div>
+    <p id="map-load-status" class="mesh-float" role="status"></p>
+
+    <div id="map-wrapper">
+        <div id="map"></div>
+        {% if not dashboard %}
+        <aside id="mesh-node-panel" class="mesh-node-panel mesh-float" aria-label="{{ "Selected node" | tr }}" hidden>
+            <button id="map-panel-close" class="mesh-dialog-close mesh-panel-close" type="button" aria-label="{{ "Close node inspector" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+            <a id="inspector-node-link" class="mesh-inspector-short-name" href="/nodelist" title="{{ "View full node details" | tr }}"></a>
+            <h3 id="inspector-name" class="mesh-inspector-name"></h3>
+            <p id="inspector-node-meta" class="mesh-inspector-meta"></p>
+            <dl id="inspector-facts" class="mesh-inspector-facts"></dl>
+        </aside>
+        {% endif %}
+
+    </div>
+
+    <div id="filter-container" class="mesh-float">
+        <button type="button" id="map-legend-toggle" class="map-legend-toggle" aria-controls="filter-container" aria-expanded="true" title="{{ "Hide the filters" | tr }}" aria-label="{{ "Hide the filters" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button>
+        <div id="map-legend" class="map-legend-inline" role="group" aria-label="{{ "Legend" | tr }}">
+            <span class="map-legend-item"><i class="map-legend-line" style="background:#64748b"></i><span>{{ "Link both ways" | tr }}</span></span>
+            <span class="map-legend-item"><i class="map-legend-line is-one-way"></i><span>{{ "Link one way" | tr }}</span></span>
+        </div>
+        <span class="map-filter-divider" aria-hidden="true"></span>
+        <div class="map-filter-pills">
+        <div class="map-filter-group">
+            <label class="map-filter"><input type="checkbox" class="filter-checkbox" id="filter-observers-only"> <span>{{ "Observers only" | tr }}</span></label>
+        </div>
+        <div id="map-type-filters" class="map-filter-group" role="group" aria-label="{{ "Node types" | tr }}"></div>
+        {% if not dashboard %}
+        <button id="reset-filters-button" class="map-filter-reset" type="button" onclick="resetFiltersToDefaults()"><span>{{ "Reset filters" | tr }}</span></button>
+        {% endif %}
+        </div>
+    </div>
+    <script>
+    // The legend and the filters fold away, and stay so in this browser, kept
+    // apart for Home and the map: folded on one, they may be wanted on the other.
+    (() => {
+        const KEY = document.body.classList.contains("mesh-dashboard")
+            ? "meshview-home-filters-folded" : "meshview-map-filters-folded";
+        const filters = document.getElementById("filter-container");
+        const toggle = document.getElementById("map-legend-toggle");
+        const set = folded => {
+            filters.classList.toggle("is-folded", folded);
+            toggle.setAttribute("aria-expanded", String(!folded));
+            const label = MeshI18n.t(folded ? "Show the filters" : "Hide the filters");
+            toggle.title = label;
+            toggle.setAttribute("aria-label", label);
+        };
+        // The map page on a phone always starts folded, and what is done there
+        // is not kept: unfolded, the filters cover much of so small a map.
+        const phone = () => document.body.classList.contains("mesh-map-only")
+            && window.matchMedia("(max-width:700px)").matches;
+        let folded = phone();
+        if (!folded) {
+            try { folded = localStorage.getItem(KEY) === "1"; } catch {}
+        }
+        set(folded);
+        toggle.addEventListener("click", () => {
+            folded = !folded;
+            set(folded);
+            if (phone()) return;
+            try { folded ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch {}
+        });
+    })();
+    </script>
+</section>
+</div>
+{% if dashboard %}
+<section id="mesh-traffic" class="mesh-traffic mesh-float" aria-label="{{ "Live network traffic" | tr }}">
+    <div class="mesh-panel-title">
+        <h2><button id="map-traffic-fold" class="mesh-traffic-fold" type="button" aria-expanded="true" aria-controls="map-traffic-list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg>{{ "Live traffic" | tr }}</button></h2>
+        <div class="mesh-traffic-tools">
+            <span id="map-traffic-status" class="live-status" role="status" data-state="loading">{{ "Loading packets…" | tr }}</span>
+            <label for="map-traffic-type" class="visually-hidden">{{ "Type" | tr }}</label>
+            <select id="map-traffic-type"><option value="">{{ "All types" | tr }}</option></select>
+        </div>
+        <div class="mesh-traffic-actions">
+            <button id="map-traffic-pause" class="mesh-traffic-control" type="button" aria-pressed="false" title="{{ "Pause the traffic list; map animations continue" | tr }}">{{ "Pause feed" | tr }}</button>
+            <button id="map-traffic-refresh" class="mesh-traffic-control mesh-traffic-icon" type="button" title="{{ "Refresh" | tr }}" aria-label="{{ "Refresh" | tr }}"><span class="ti ti-refresh" aria-hidden="true"></span></button>
+        </div>
+    </div>
+    <div id="map-traffic-list" class="mesh-traffic-list" role="region" aria-label="{{ "Live packet table" | tr }}" tabindex="0">
+        <table class="mesh-traffic-table card-table" data-cards-below="1199"><thead><tr><th>{{ "Time" | tr }}</th><th>{{ "Packet" | tr }}</th><th>{{ "What it says" | tr }}</th><th>{{ "Type" | tr }}</th></tr></thead><tbody id="map-traffic-body"><tr><td colspan="4" class="mesh-empty">{{ "Loading recent network traffic…" | tr }}</td></tr></tbody></table>
+    </div>
+    <p class="mesh-traffic-note">{{ "Latest 30 packets · expand the arrow to see what each carries · follow a packet for its details." | tr }}</p>
+</section>
+<script>
+// The live traffic folds down to its heading over the map, and stays so in this
+// browser; stacked under the map it is always open.
+(() => {
+    const KEY = "meshview-home-traffic-folded";
+    const stacked = matchMedia("(max-width:1199px)");
+    const section = document.getElementById("mesh-traffic");
+    const fold = document.getElementById("map-traffic-fold");
+    let folded = false;
+    try { folded = localStorage.getItem(KEY) === "1"; } catch {}
+    const apply = () => {
+        const shut = folded && !stacked.matches;
+        section.classList.toggle("is-folded", shut);
+        fold.setAttribute("aria-expanded", String(!shut));
+        fold.disabled = stacked.matches;
+        window.map?.invalidateSize?.();
+    };
+    apply();
+    stacked.addEventListener("change", apply);
+    fold.addEventListener("click", () => {
+        folded = !folded;
+        apply();
+        try { folded ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch {}
+    });
+})();
+</script>
+{% endif %}
+<script src="/static/packet-what.js"></script>
+<script src="/static/packet-arrival.js"></script>
+
+<script>
+/* ======================================================
+   THE MAP
+   ====================================================== */
+
+var map = L.map('map');
+// On Home's wide layout panels float over the map: fitting it to an area, or
+// centring it on a node, uses the part they leave uncovered.
+const floatingPanels = document.body.classList.contains('mesh-dashboard')
+    ? matchMedia('(min-width:1200px)') : null;
+// What the panels cover on each side, in pixels: nothing when they do not float.
+function coveredEdges() {
+    if (!floatingPanels?.matches) return { left: 0, top: 0, right: 0, bottom: 0 };
+    const style = getComputedStyle(document.body);
+    const length = name => parseFloat(style.getPropertyValue(name)) || 0;
+    return { left: length('--side'), top: length('--top'), right: 16, bottom: length('--bottom') };
+}
+for (const name of ['fitBounds', 'flyToBounds']) {
+    const fit = map[name].bind(map);
+    map[name] = (bounds, options = {}) => {
+        const edges = coveredEdges();
+        const pad = L.point(options.padding || [0, 0]);
+        const { padding, ...rest } = options;
+        return fit(bounds, {
+            ...rest,
+            paddingTopLeft: [edges.left + pad.x, edges.top + pad.y],
+            paddingBottomRight: [edges.right + pad.x, edges.bottom + pad.y],
+        });
+    };
+}
+// Centres the map on a point, in the middle of what the panels leave uncovered.
+window.meshCenterOn = (latlng, zoom = map.getZoom()) => {
+    const edges = coveredEdges();
+    const shift = L.point((edges.left - edges.right) / 2, (edges.top - edges.bottom) / 2);
+    const center = map.unproject(map.project(latlng, zoom).subtract(shift), zoom);
+    map.setView(center, zoom);
+};
+// The attribution the tiles need, without Leaflet's own credit, which is not
+// required; on wide screens it shows in the footer, kept in step as layers change.
+map.attributionControl.setPrefix(false);
+(() => {
+    // The footer comes after this script: its place is looked up when needed.
+    const sync = () => {
+        const copy = document.getElementById('footer-attribution');
+        if (!copy) return;
+        copy.innerHTML = map.attributionControl.getContainer().innerHTML;
+        // Links out, like the menu's: a new tab, and the arrow that says so.
+        copy.querySelectorAll('a').forEach(link => {
+            link.target = '_blank';
+            link.rel = 'noopener';
+            const mark = document.createElement('span');
+            mark.className = 'mesh-nav-external';
+            mark.setAttribute('aria-hidden', 'true');
+            mark.textContent = '↗';
+            link.append(mark);
+        });
+    };
+    // Only while the footer holds it on one line: else it stays in the map's
+    // corner, as on phones (.mesh-attribution-in-map). Measured with it there.
+    const fit = () => {
+        const inner = document.querySelector('.mesh-footer-inner');
+        if (!inner) return;
+        document.body.classList.remove('mesh-attribution-in-map');
+        const tops = [...inner.children].filter(child => child.offsetParent)
+            .map(child => child.getBoundingClientRect().top);
+        const shown = getComputedStyle(document.getElementById('footer-attribution')).display !== 'none';
+        document.body.classList.toggle('mesh-attribution-in-map',
+            shown && tops.some(top => Math.abs(top - tops[0]) > 2));
+    };
+    map.on('layeradd layerremove', () => setTimeout(() => { sync(); fit(); }));
+    document.addEventListener('DOMContentLoaded', () => {
+        sync();
+        const inner = document.querySelector('.mesh-footer-inner');
+        if (inner) new ResizeObserver(fit).observe(inner);
+        fit();
+    });
+})();
+const baseLayer = meshTileLayer();
+let baseLayerName = meshMapName();
+var baseLayers = { [escapeHtml(baseLayerName)]: baseLayer };
+const topoLayer = meshTopoLayer();
+if (topoLayer) baseLayers["OpenTopoMap"] = topoLayer;
+Object.values(baseLayers)[0].addTo(map);
+// Home's map is a preview of the map page's: no scale there.
+if (!document.body.classList.contains('mesh-dashboard')) {
+    L.control.scale({
+        position: 'bottomright',
+        metric: true,
+        imperial: true
+    }).addTo(map);
+}
+var nodeLayer = L.layerGroup().addTo(map);
+var edgeLayer = L.layerGroup().addTo(map);
+var packetSeenLayer = L.layerGroup();
+// Under the nodes, so the dots stay on top of the lines between them.
+map.createPane("linksPane").style.zIndex = 390;
+var linksLayer = L.layerGroup();
+var overlayLayers = {
+    [MeshI18n.h("Nodes")]: nodeLayer,
+    [MeshI18n.h("Links")]: linksLayer,
+    [MeshI18n.h("Packet paths")]: packetSeenLayer,
+};
+// Always folded: the choices are remembered, so it only needs opening to change them.
+var mapLayerControl = L.control.layers(baseLayers, overlayLayers, { collapsed: true }).addTo(map);
+const layerToggle = mapLayerControl.getContainer().querySelector('.leaflet-control-layers-toggle');
+// The base map named as it is now: PNG tiles, or vector ones, which the
+// preferences change in place.
+document.addEventListener('meshview:themechange', () => {
+    if (meshMapName() === baseLayerName) return;
+    baseLayerName = meshMapName();
+    // Taken out and put back with the others after it, to keep their order.
+    for (const layer of Object.values(baseLayers)) mapLayerControl.removeLayer(layer);
+    delete baseLayers[Object.keys(baseLayers)[0]];
+    baseLayers = { [escapeHtml(baseLayerName)]: baseLayer, ...baseLayers };
+    for (const [name, layer] of Object.entries(baseLayers)) mapLayerControl.addBaseLayer(layer, name);
+});
+layerToggle.title = MeshI18n.t("Map layers");
+layerToggle.setAttribute('aria-label', MeshI18n.t("Map layers"));
+
+
+// Data structures
+// The legend sits next to the zoom buttons as a map control.
+// The legend beside the zoom, on the map page; Home has it among the filters.
+const mapLegend = document.getElementById('map-legend');
+if (mapLegend?.matches('details')) {
+    const MapLegend = L.Control.extend({
+        onAdd() {
+            L.DomEvent.disableClickPropagation(mapLegend);
+            L.DomEvent.disableScrollPropagation(mapLegend);
+            return mapLegend;
+        }
+    });
+    new MapLegend({position: 'topleft'}).addTo(map);
+}
+// Map page: fit and share as a control under the layer picker.
+const mapTools = document.getElementById('map-tools-control');
+if (mapTools) {
+    const MapTools = L.Control.extend({
+        onAdd() {
+            L.DomEvent.disableClickPropagation(mapTools);
+            L.DomEvent.disableScrollPropagation(mapTools);
+            return mapTools;
+        }
+    });
+    new MapTools({position: 'topright'}).addTo(map);
+}
+// The layer picker opens on click (or Enter) only, not on hover; clicking the
+// map or pressing Escape folds it again.
+{
+    const layerContainer = mapLayerControl.getContainer();
+    L.DomEvent.off(layerContainer, { mouseenter: mapLayerControl._expandSafely, mouseleave: mapLayerControl.collapse }, mapLayerControl);
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && layerContainer.classList.contains("leaflet-control-layers-expanded")) {
+            mapLayerControl.collapse();
+            layerToggle.focus({ preventScroll: true });
+        }
+    });
+}
+// Remember the base map and overlay choices in this browser, like the filters.
+const MAP_LAYERS_KEY = "coreMapLayers";
+const mapLayerIds = new Map([[nodeLayer, "nodes"], [linksLayer, "links"], [packetSeenLayer, "reach"]]);
+function saveMapLayers() {
+    const state = { base: Object.keys(baseLayers).find(name => map.hasLayer(baseLayers[name])) };
+    mapLayerIds.forEach((id, layer) => { state[id] = map.hasLayer(layer); });
+    try { localStorage.setItem(MAP_LAYERS_KEY, JSON.stringify(state)); } catch (_) { /* storage unavailable */ }
+}
+(function restoreMapLayers() {
+    let state = null;
+    try { state = JSON.parse(localStorage.getItem(MAP_LAYERS_KEY) || "null"); } catch (_) { /* ignore */ }
+    if (!state) return;
+    if (baseLayers[state.base] && !map.hasLayer(baseLayers[state.base])) {
+        Object.values(baseLayers).forEach(layer => map.removeLayer(layer));
+        baseLayers[state.base].addTo(map);
+    }
+    mapLayerIds.forEach((id, layer) => {
+        if (typeof state[id] !== "boolean") return;
+        if (state[id]) map.addLayer(layer); else map.removeLayer(layer);
+    });
+})();
+map.on("baselayerchange overlayadd overlayremove", saveMapLayers);
+
+var nodes = [], markerById = {}, nodeMap = new Map();
+var selectedNodeId = null;
+var activeBlinks = new Map(), lastPacketTime = null;
+const animatedPackets = new Set();
+var activePacketSeenHighlights = [];
+let packetSeenGeneration = 0;
+var mapInterval = 0;
+// Wait for the observers' reports to come in before drawing the paths a packet
+// took: its copies arrive within seconds, a few take longer along long floods.
+const PACKET_SEEN_DELAY_MS = 10000;
+const PACKET_SEEN_COLOR = "#1f2937";
+const PACKET_TRACE_MIN_DURATION_MS = 750;
+const PACKET_TRACE_MAX_DURATION_MS = 3250;
+const PACKET_TRACE_MS_PER_PIXEL = 9;
+const PACKET_LANDING_DURATION_MS = 1400;
+// The most packets a poll draws the paths of: on a busy mesh, more would
+// ask the server for each and draw a tangle.
+const PACKET_PATHS_PER_POLL = 8;
+
+// A node's colour is its type's.
+const NODE_TYPE_COLORS = {
+    repeater: "#2563eb",
+    chat: "#16a34a",
+    room: "#9333ea",
+    sensor: "#d97706",
+    "": "#64748b",
+};
+const NODE_TYPE_ORDER = ["repeater", "chat", "room", "sensor", ""];
+const typeColor = type => NODE_TYPE_COLORS[type ?? ""] || NODE_TYPE_COLORS[""];
+const typeName = type => type ? MeshI18n.t(NODE_TYPES[type] || type) : MeshI18n.t("Unknown type");
+const typeSet = new Set();
+
+// The colour of a link by the mean SNR its observers measured, grey with none.
+function snrColor(snr){
+    if (snr == null || !Number.isFinite(Number(snr))) return "#64748b";
+    if (snr >= 5) return "#22c55e";
+    if (snr >= 0) return "#84cc16";
+    if (snr >= -5) return "#eab308";
+    if (snr >= -10) return "#f97316";
+    return "#ef4444";
+}
+
+function timeAgoFromUs(us){
+    const diff = Date.now() - (us / 1000);
+    const s = Math.floor(diff/1000), m = Math.floor(s/60),
+          h = Math.floor(m/60),       d = Math.floor(h/24);
+    return d>0?d+"d":h>0?h+"h":m>0?m+"m":s+"s";
+}
+
+{% include "marker-stroke.js" %}
+function hashToUnit(str){
+    let h = 2166136261;
+    for(let i=0;i<str.length;i++){
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 0xffffffff;
+}
+
+function jitterLatLng(lat, lon, key){
+    const meters = 15; // small, visually separates overlaps
+    const angle = hashToUnit(String(key)) * Math.PI * 2;
+    const r = meters * (0.3 + 0.7 * hashToUnit(`r:${key}`));
+    const dLat = (r * Math.cos(angle)) / 111320;
+    const dLon = (r * Math.sin(angle)) / (111320 * Math.cos(lat * Math.PI / 180));
+    return [lat + dLat, lon + dLon];
+}
+
+function isInvalidCoord(n){
+    return !n || !n.lat || !n.long || n.lat === 0 || n.long === 0 ||
+           Number.isNaN(n.lat) || Number.isNaN(n.long);
+}
+
+function getNodeLatLng(n){
+    const marker = markerById[n.key];
+    if(marker){
+        return marker.getLatLng();
+    }
+    return { lat: n.lat, lng: n.long };
+}
+
+/* ======================================================
+   SHARED PACKET FETCHING: MAP ANIMATIONS AND TRAFFIC FEED
+   ====================================================== */
+
+let mapPacketFetchBusy = false;
+let mapActivityGeneration = 0;
+function publishMapTrafficStatus(state) {
+    document.dispatchEvent(new CustomEvent("mesh:traffic-status", { detail: state }));
+}
+function publishMapPackets(packets) {
+    document.dispatchEvent(new CustomEvent("mesh:packets", { detail: packets }));
+}
+async function fetchLatestPacket(){
+    if(document.hidden || mapPacketFetchBusy) return;
+    const generation = mapActivityGeneration;
+    mapPacketFetchBusy = true;
+    try {
+        const res = await fetch('/api/v1/packets?limit=30');
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if(generation !== mapActivityGeneration || document.hidden) return;
+        if(!Array.isArray(data.packets)) throw new Error("Invalid packet response");
+        data.packets.forEach(pkt => rememberAnimated(pkt.id));
+        lastPacketTime = Math.max(lastPacketTime || 0, data.latest_time_us || 0) || null;
+        publishMapPackets(data.packets);
+        publishMapTrafficStatus("ready");
+    } catch(error) {
+        if(generation !== mapActivityGeneration || document.hidden) return;
+        console.error("Map traffic:", error);
+        publishMapTrafficStatus("error");
+    } finally {
+        if(generation === mapActivityGeneration) mapPacketFetchBusy = false;
+    }
+}
+// The packets lately drawn, so that each is drawn once however often a poll
+// finds it again.
+function rememberAnimated(id){
+    animatedPackets.add(id);
+    if(animatedPackets.size > 500) animatedPackets.delete(animatedPackets.values().next().value);
+}
+async function fetchNewPackets(){
+    if(document.hidden || mapInterval <= 0 || mapPacketFetchBusy) return;
+    if(lastPacketTime === null) return fetchLatestPacket();
+    const generation = mapActivityGeneration;
+    mapPacketFetchBusy = true;
+    try {
+        const url = new URL('/api/v1/packets', window.location.origin);
+        url.searchParams.set("since", lastPacketTime);
+        url.searchParams.set("limit", 50);
+        const res = await fetch(url);
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if(generation !== mapActivityGeneration || document.hidden) return;
+        if(!Array.isArray(data.packets)) throw new Error("Invalid packet response");
+        let paths = 0;
+        // Oldest first, as they came.
+        [...data.packets].reverse().forEach(pkt => {
+            if(animatedPackets.has(pkt.id)) return;
+            rememberAnimated(pkt.id);
+            const sender = senderOf(pkt);
+            const marker = sender && markerById[sender];
+            if(marker) blinkNode(marker, nodeMap.get(sender)?.name, pkt);
+            if(paths < PACKET_PATHS_PER_POLL && schedulePacketPaths(pkt)) paths++;
+        });
+        lastPacketTime = Math.max(lastPacketTime, data.latest_time_us || 0);
+        publishMapPackets(data.packets);
+        publishMapTrafficStatus("ready");
+    } catch(error) {
+        if(generation !== mapActivityGeneration || document.hidden) return;
+        console.error("Map traffic:", error);
+        publishMapTrafficStatus("error");
+    } finally {
+        if(generation === mapActivityGeneration) mapPacketFetchBusy = false;
+    }
+}
+
+// Who sent a packet, when it is proven: an advert's signer.
+function senderOf(pkt){
+    return pkt.type === "ADVERT" && pkt.decoded?.verified ? pkt.decoded.node?.public_key : null;
+}
+
+let packetInterval=null;
+
+function startPacketFetcher(){
+    if(document.hidden || mapInterval<=0) return;
+    if(!packetInterval){
+        if(lastPacketTime === null) fetchLatestPacket();
+        else fetchNewPackets();
+        packetInterval=setInterval(fetchNewPackets,mapInterval*1000);
+    }
+}
+
+function stopPacketFetcher(){
+    if(packetInterval){
+        clearInterval(packetInterval);
+        packetInterval=null;
+    }
+}
+
+function resetMapActivity(){
+    stopPacketFetcher();
+    mapActivityGeneration++;
+    mapPacketFetchBusy = false;
+    lastPacketTime = null;
+    clearActiveBlinks();
+    clearPacketSeenHighlights();
+}
+function resumeMapActivity(){
+    resetMapActivity();
+    if(document.hidden) return;
+    publishMapTrafficStatus("loading");
+    if(mapInterval > 0) startPacketFetcher();
+    else fetchLatestPacket();
+}
+document.addEventListener("visibilitychange",()=>{
+    if(document.hidden) resetMapActivity();
+    else resumeMapActivity();
+});
+window.addEventListener("pagehide", resetMapActivity);
+window.addEventListener("pageshow", event => {
+    if(event.persisted) resumeMapActivity();
+});
+
+map.on("overlayadd", e => {
+    if(e.layer === nodeLayer) updateNodeVisibility();
+    if(e.layer === linksLayer) loadMeshLinks();
+});
+
+map.on("overlayremove", e => {
+    if(e.layer === nodeLayer) {
+        clearActiveBlinks();
+        clearPacketSeenHighlights();
+    }
+    if(e.layer === packetSeenLayer) clearPacketSeenHighlights();
+    if(e.layer === linksLayer) linksLayer.clearLayers();
+});
+
+async function waitForConfig() {
+    while (typeof window._siteConfigPromise === "undefined") {
+        await new Promise(r => setTimeout(r, 100));
+    }
+    try {
+        const cfg = await window._siteConfigPromise;
+        return cfg.site || {};
+    } catch (err) {
+        console.error("Error loading site config:", err);
+        return {};
+    }
+}
+
+async function initMapPolling() {
+    try {
+        const site = await waitForConfig();
+        mapInterval = parseInt(site.map_interval, 10) || 0;
+
+        const params = new URLSearchParams(window.location.search);
+        const lat  = parseFloat(params.get('lat'));
+        const lng  = parseFloat(params.get('lng'));
+        const zoom = parseInt(params.get('zoom'), 10);
+
+        // A shared link wins, then the view this browser left the map in
+        // (kept separately for the home page and the map page), then the
+        // configured area. Kiosk screens always use the configured area.
+        const viewKey = document.body.classList.contains("mesh-dashboard") ? "mapView:home" : "mapView:map";
+        const kiosk = params.has("kiosk");
+        let savedView = null;
+        if (!kiosk) {
+            try { savedView = JSON.parse(localStorage.getItem(viewKey) || "null"); } catch (_) { /* ignore */ }
+        }
+
+        if (!isNaN(lat) && !isNaN(lng) && !isNaN(zoom)) {
+            map.setView([lat, lng], zoom);
+            window.configBoundsApplied = true;
+            setTimeout(() => map.invalidateSize(), 100);
+        }
+        else if (savedView && [savedView.lat, savedView.lng, savedView.zoom].every(Number.isFinite)) {
+            map.setView([savedView.lat, savedView.lng], savedView.zoom);
+            window.configBoundsApplied = true;
+            setTimeout(() => map.invalidateSize(), 100);
+        }
+        else {
+            const tl = [parseFloat(site.map_top_left_lat), parseFloat(site.map_top_left_lon)];
+            const br = [parseFloat(site.map_bottom_right_lat), parseFloat(site.map_bottom_right_lon)];
+
+            if (tl.every(isFinite) && br.every(isFinite)) {
+                map.fitBounds([tl, br]);
+                window.configBoundsApplied = true;
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+        }
+
+        if (!kiosk) {
+            // Start remembering once the initial view (and its resize) settled.
+            setTimeout(() => map.on("moveend", () => {
+                const c = map.getCenter();
+                const view = { lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), zoom: map.getZoom() };
+                try { localStorage.setItem(viewKey, JSON.stringify(view)); } catch (_) { /* storage unavailable */ }
+            }), 500);
+        }
+
+        if (mapInterval > 0) startPacketFetcher();
+        else if (document.getElementById("map-traffic-list")) fetchLatestPacket();
+
+    } catch (err) {
+        console.error("Failed to load /api/v1/config:", err);
+    }
+}
+
+initMapPolling();
+
+/* ======================================================
+   LOAD NODES
+   ====================================================== */
+
+/* How long ago the nodes shown were heard, on the map page: within the last
+   8 hours, a day, 3 days (as Home, and as ever) or a week. A shared link's
+   choice wins, then this browser's; kiosk screens take only the link's. The
+   nodes of the last 3 days are read, or of the week when it is wanted. */
+const AGE_HOURS = [8, 24, 72, 168];
+const AGE_DEFAULT = 72;
+const AGE_KEY = "mapMaxAge";
+const ageButton = document.getElementById("age-button");
+let mapMaxAge = AGE_DEFAULT;
+if (ageButton) {
+    const params = new URLSearchParams(window.location.search);
+    let saved = NaN;
+    if (!params.has("kiosk")) {
+        try { saved = parseInt(localStorage.getItem(AGE_KEY), 10); } catch (_) { /* storage unavailable */ }
+    }
+    const linked = parseInt(params.get("hours"), 10);
+    mapMaxAge = AGE_HOURS.includes(linked) ? linked : AGE_HOURS.includes(saved) ? saved : AGE_DEFAULT;
+}
+const ageDays = hours => hours > 72 ? 7 : 3;
+let loadedDays = ageDays(mapMaxAge);
+
+function passesAge(n){
+    return !ageButton || !n.last_seen_us || n.last_seen_us / 1000 >= Date.now() - mapMaxAge * 3600e3;
+}
+
+function toMapNode(n){
+    return {
+        key: n.public_key,
+        lat: n.lat ?? null,
+        long: n.lon ?? null,
+        name: n.name || "",
+        type: n.type || "",
+        last_seen_us: n.last_seen_us || null,
+        is_observer: n.is_observer === true,
+    };
+}
+
+// Adds the nodes not already on the map; returns them.
+function addNodes(list){
+    const added = [];
+    list.forEach(raw => {
+        const n = toMapNode(raw);
+        if(nodeMap.has(n.key)) return;
+        nodes.push(n);
+        nodeMap.set(n.key, n);
+        typeSet.add(n.type);
+        added.push(n);
+    });
+    return added;
+}
+
+// Every node of the period, a page as big as the API gives.
+const NODES_URL = days => `/api/v1/nodes?days_active=${days}&limit=5000`;
+const nodesLoaded = fetch(NODES_URL(loadedDays))
+    .then(r=>r.json())
+    .then(async data=>{
+        await waitForConfig();
+        if(!Array.isArray(data.nodes)) throw new Error("Invalid node response");
+
+        addNodes(data.nodes);
+
+        renderNodesOnMap();
+        createTypeFilters();
+        if (typeof initializeNodeExplorer === "function") initializeNodeExplorer();
+        if(map.hasLayer(linksLayer)) loadMeshLinks();
+    })
+    .catch(error => {
+        console.error(error);
+        const text = MeshI18n.t("Unable to load nodes. Reload to try again.");
+        const list = document.getElementById("mesh-node-list");
+        if (list) {
+            // Same look as the list's other messages ("No nodes match your search.").
+            const message = document.createElement("p");
+            message.className = "mesh-empty";
+            message.textContent = text;
+            list.replaceChildren(message);
+        } else {
+            document.getElementById("map-load-status").textContent = text;
+        }
+    });
+
+// The week's nodes, read once when a week is first picked, added to the
+// three days' with their channels' filters.
+let extendingNodes = null;
+function loadNodeDays(days){
+    if(days <= loadedDays) return Promise.resolve();
+    extendingNodes ??= nodesLoaded
+        .then(() => fetch(NODES_URL(days)))
+        .then(r => { if(!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then(data => {
+            const known = new Set(typeSet);
+            const added = addNodes(data.nodes || []);
+            loadedDays = days;
+            renderNodesOnMap(added);
+            const saved = savedFilters();
+            [...typeSet].filter(type => !known.has(type)).forEach(type => addTypeFilter(type, saved));
+        })
+        .catch(err => console.error("Failed to load the week's nodes:", err))
+        .finally(() => { extendingNodes = null; });
+    return extendingNodes;
+}
+
+if (ageButton) {
+    const options = document.getElementById("age-options");
+    const shortLabel = hours => options.querySelector(`[data-hours="${hours}"]`).textContent;
+    const sync = () => {
+        const label = MeshI18n.t("Nodes heard in the last {age}", {age: shortLabel(mapMaxAge)});
+        ageButton.title = label;
+        document.getElementById("age-label").textContent = label;
+        ageButton.setAttribute("aria-pressed", String(mapMaxAge !== AGE_DEFAULT));
+        options.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.hours) === mapMaxAge)));
+    };
+    const toggle = open => {
+        if(open){
+            // Level with the clock, wherever it sits in the bar.
+            options.style.top = `${ageButton.getBoundingClientRect().top - ageButton.closest("#map-tools-control").getBoundingClientRect().top}px`;
+        }
+        options.hidden = !open;
+        ageButton.setAttribute("aria-expanded", String(open));
+    };
+    ageButton.addEventListener("click", () => toggle(options.hidden));
+    options.addEventListener("click", event => {
+        const hours = Number(event.target.closest("button[data-hours]")?.dataset.hours);
+        if(!AGE_HOURS.includes(hours)) return;
+        mapMaxAge = hours;
+        try {
+            if(hours === AGE_DEFAULT) localStorage.removeItem(AGE_KEY);
+            else localStorage.setItem(AGE_KEY, String(hours));
+        } catch (_) { /* storage unavailable */ }
+        sync();
+        toggle(false);
+        ageButton.focus();
+        updateNodeVisibility();
+        loadNodeDays(ageDays(hours)).then(() => { updateNodeVisibility(); if(map.hasLayer(linksLayer)) loadMeshLinks(); });
+    });
+    document.addEventListener("click", event => {
+        if(!options.hidden && !event.target.closest("#age-options, #age-button")) toggle(false);
+    });
+    document.addEventListener("keydown", event => {
+        if(event.key === "Escape" && !options.hidden){ toggle(false); ageButton.focus(); }
+    });
+    sync();
+}
+
+/* ======================================================
+   RENDER NODES
+   ====================================================== */
+
+function renderNodesOnMap(list = nodes){
+    list.forEach(node=>{
+        if(isInvalidCoord(node)) return;
+
+        const color = typeColor(node.type);
+
+        const [jLat, jLon] = jitterLatLng(node.lat, node.long, node.key);
+        const marker = L.circleMarker([jLat,jLon], {
+            radius: 6,
+            color: markerStroke(color),
+            fillColor: color,
+            fillOpacity: 1,
+            weight: 1
+        }).addTo(nodeLayer);
+
+        marker.nodeId = node.key;
+        marker.originalColor = color;
+        markerById[node.key] = marker;
+
+        marker.on('click', e => {
+            if(e.originalEvent){
+                L.DomEvent.stopPropagation(e.originalEvent);
+            }
+            pickNodeAt(e.containerPoint, e.originalEvent) || onNodeClick(node);
+        });
+    });
+}
+
+/* ======================================================
+   THE MESH'S LINKS
+   ====================================================== */
+
+// Every two nodes seen within radio reach in the period shown, both on the
+// map: its colour the mean SNR, its weight how often, dashed when seen one
+// way only. Read again every five minutes while the layer is on; the server
+// answers it once a minute for everybody.
+let meshLinks = [];
+let meshLinksTimer = null;
+let meshLinksRequest = 0;
+async function loadMeshLinks(){
+    clearTimeout(meshLinksTimer);
+    if(!map.hasLayer(linksLayer)) return;
+    const request = ++meshLinksRequest;
+    try {
+        const hours = Math.min(168, ageButton ? mapMaxAge : 24);
+        const res = await fetch(`/api/v1/links?hours=${hours}`);
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if(request !== meshLinksRequest) return;
+        meshLinks = data.links || [];
+        drawMeshLinks();
+    } catch(err) {
+        console.error("Failed to load the mesh's links:", err);
+    }
+    meshLinksTimer = setTimeout(loadMeshLinks, 5 * 60 * 1000);
+}
+
+function linkStyle(packets, oneWay, snr, weight = 1.5){
+    return {
+        color: snrColor(snr),
+        weight: weight + Math.min(3, Math.log10(packets + 1)),
+        dashArray: oneWay ? "6 6" : null,
+    };
+}
+
+function drawMeshLinks(){
+    linksLayer.clearLayers();
+    if(!map.hasLayer(linksLayer)) return;
+    for(const link of meshLinks){
+        const a = markerById[link.a], b = markerById[link.b];
+        if(!a || !b || !nodeLayer.hasLayer(a) || !nodeLayer.hasLayer(b)) continue;
+        L.polyline([a.getLatLng(), b.getLatLng()], {
+            ...linkStyle(link.ab + link.ba, !link.ab || !link.ba, link.snr),
+            opacity: .55, pane: "linksPane", interactive: false,
+        }).addTo(linksLayer);
+    }
+}
+
+/* ======================================================
+   THE SELECTED NODE
+   ====================================================== */
+
+/* The selected node gets a larger dot with a ring in the primary colour and a
+   soft halo behind it, so it stands out among its neighbours. Blinking only
+   changes the fill, so it keeps working on the selected node. */
+let selectedMarker = null, selectedHalo = null;
+const HALO_OPACITY = 0.22;
+function highlightSelectedNode(id){
+    if(selectedMarker){
+        selectedMarker.setRadius(6);
+        selectedMarker.setStyle({ color: markerStroke(selectedMarker.originalColor), weight: 1 });
+    }
+    selectedHalo?.remove();
+    selectedMarker = selectedHalo = null;
+    const marker = id == null ? null : markerById[id];
+    selectedMarker = marker || null;
+    if(!marker) return;
+    const primary = getComputedStyle(document.documentElement).getPropertyValue("--mesh-primary").trim() || "#1f5fae";
+    marker.setRadius(9);
+    marker.setStyle({ color: primary, weight: 3 });
+    marker.bringToFront();
+    selectedHalo = L.circleMarker(marker.getLatLng(), {
+        radius: 20, stroke: false, fillColor: primary, fillOpacity: HALO_OPACITY, interactive: false
+    }).addTo(map);
+    selectedHalo.bringToBack();
+}
+window.clearMapSelection = () => { selectedNodeId = null; edgeLayer.clearLayers(); highlightSelectedNode(null); };
+/* Leaflet scales its vector layers with a zoom's animation and only draws them
+   at their size once it ends: the halo would swell (or shrink) all the while.
+   It hides for the zoom, and comes back after it. */
+map.on("zoomstart", () => selectedHalo?.setStyle({ fillOpacity: 0 }));
+map.on("zoomend", () => selectedHalo?.setStyle({ fillOpacity: HALO_OPACITY }));
+
+async function onNodeClick(node){
+    if (typeof openMapNodeInspector === "function") openMapNodeInspector(node);
+    selectedNodeId = node.key;
+    highlightSelectedNode(node.key);
+    edgeLayer.clearLayers();
+
+    // Its neighbours in the period shown, as its radio page lists them.
+    try {
+        const hours = Math.min(168, ageButton ? mapMaxAge : 24);
+        const url = new URL(`/api/v1/nodes/${encodeURIComponent(node.key)}/neighbours`, location.origin);
+        url.searchParams.set("since", String((Date.now() - hours * 3600e3) * 1000));
+        const res = await fetch(url);
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (selectedNodeId !== node.key) return;
+        const from = markerById[node.key];
+        if(!from) return;
+        for(const entry of data.neighbours || []){
+            const to = entry.node && markerById[entry.node.public_key];
+            if(!to) continue;
+            L.polyline([from.getLatLng(), to.getLatLng()], {
+                ...linkStyle(entry.hears_it + entry.heard_by_it, !entry.hears_it || !entry.heard_by_it, entry.snr?.mean, 2.5),
+                opacity: .9,
+            }).addTo(edgeLayer);
+        }
+        // Keep the selected dot above its own connection lines.
+        selectedMarker?.bringToFront();
+    } catch(err){
+        console.error("Failed to load the neighbours of", node.key, err);
+    }
+}
+
+map.on('click', e=>{
+    if(e.originalEvent.defaultPrevented) return;
+
+    if(!e.originalEvent.target.classList.contains('leaflet-interactive')
+        && !pickNodeAt(e.containerPoint, e.originalEvent)){
+        clearMapSelection();
+    }
+});
+
+/* ======================================================
+   NODE PICKER FOR OVERLAPPING NODES
+   ====================================================== */
+
+/* Nodes this close (in pixels) to a click count as clicked: the dots are 12px
+   wide, so neighbours that touch or overlap the one under the pointer join it.
+   A finger covers more, so touch gets a wider reach, which also lets a tap
+   just beside a small dot still hit it. */
+const NODE_PICK_RADIUS_PX = 12;
+const NODE_PICK_RADIUS_TOUCH_PX = 22;
+
+function nodePickRadius(event){
+    const touch = event?.pointerType
+        ? event.pointerType !== "mouse"
+        : matchMedia("(pointer: coarse)").matches;
+    return touch ? NODE_PICK_RADIUS_TOUCH_PX : NODE_PICK_RADIUS_PX;
+}
+
+function nodesNearPoint(point, radius){
+    if(!map.hasLayer(nodeLayer)) return [];
+    const found = [];
+    nodeLayer.eachLayer(marker => {
+        const node = nodeMap.get(marker.nodeId);
+        if(!node) return;
+        const distance = map.latLngToContainerPoint(marker.getLatLng()).distanceTo(point);
+        if(distance <= radius) found.push({ node, marker, distance });
+    });
+    return found.sort((a, b) => a.distance - b.distance);
+}
+
+/* Opens the node under the click, or a list to choose from when several nodes
+   overlap there. Returns false when there is no node within reach. */
+function pickNodeAt(point, event){
+    const found = nodesNearPoint(point, nodePickRadius(event));
+    if(found.length === 0) return false;
+    if(found.length === 1) onNodeClick(found[0].node);
+    else showNodePicker(found, map.containerPointToLatLng(point));
+    return true;
+}
+
+let nodePickerPreview = null;
+function previewPickerNode(marker){
+    nodePickerPreview?.remove();
+    nodePickerPreview = null;
+    if(!marker) return;
+    const primary = getComputedStyle(document.documentElement).getPropertyValue("--mesh-primary").trim() || "#1f5fae";
+    nodePickerPreview = L.circleMarker(marker.getLatLng(), {
+        radius: 11, color: primary, weight: 3, fill: false, interactive: false
+    }).addTo(map);
+}
+
+function showNodePicker(found, latlng){
+    const box = document.createElement("div");
+    const head = document.createElement("div");
+    head.className = "node-picker-head";
+    const title = document.createElement("p");
+    title.className = "node-picker-title";
+    title.id = "node-picker-title";
+    title.textContent = MeshI18n.t("{count} nodes here", { count: found.length });
+    const list = document.createElement("ul");
+    list.className = "node-picker-list";
+    list.setAttribute("aria-labelledby", title.id);
+    // Zooming in on the group separates its dots, handier than a long list.
+    const zoom = document.createElement("button");
+    zoom.type = "button";
+    zoom.className = "node-picker-zoom";
+    zoom.title = MeshI18n.t("Zoom in");
+    zoom.setAttribute("aria-label", zoom.title);
+    zoom.innerHTML = '<span class="ti ti-zoom-in" aria-hidden="true"></span>';
+    zoom.addEventListener("click", () => {
+        closeNodePicker();
+        const bounds = L.latLngBounds(found.map(({ marker }) => marker.getLatLng()));
+        // Dots at nearly the same spot only separate close in (they are spread
+        // about 15 m apart), so allow zooming in that far.
+        map.flyToBounds(bounds, { padding: [60, 60], maxZoom: 18 });
+    });
+    head.append(title, zoom);
+
+    found.forEach(({ node, marker }) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "node-picker-item";
+        button.style.setProperty("--node-color", marker.originalColor || typeColor(node.type));
+
+        const dot = document.createElement("span");
+        dot.className = "node-picker-dot";
+        dot.setAttribute("aria-hidden", "true");
+        const name = document.createElement("span");
+        name.className = "node-picker-name";
+        const shortName = document.createElement("strong");
+        shortName.textContent = node.name || node.key.slice(0, 8);
+        const kind = document.createElement("span");
+        kind.textContent = typeName(node.type);
+        name.append(shortName, kind);
+        name.title = node.name || node.key;
+        const seen = document.createElement("span");
+        seen.className = "node-picker-seen";
+        seen.textContent = node.last_seen_us ? timeAgoFromUs(node.last_seen_us) : "";
+
+        button.append(dot, name, seen);
+        button.addEventListener("mouseenter", () => previewPickerNode(marker));
+        button.addEventListener("focus", () => previewPickerNode(marker));
+        button.addEventListener("mouseleave", () => previewPickerNode(null));
+        button.addEventListener("click", () => {
+            closeNodePicker();
+            onNodeClick(node);
+        });
+        item.append(button);
+        list.append(item);
+    });
+
+    box.append(head, list);
+    box.addEventListener("keydown", e => {
+        if(e.key === "Escape") closeNodePicker();
+    });
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+
+    // Never taller than the map, which is short on phones.
+    const mapHeight = map.getContainer().clientHeight;
+    list.style.maxHeight = `${Math.max(120, Math.min(264, mapHeight - 110))}px`;
+
+    syncNodePickerPane();
+    L.popup({
+        pane: "nodePicker",
+        className: "mesh-node-picker",
+        closeButton: false,
+        autoPanPadding: [12, 12],
+        offset: [0, -4]
+    }).setLatLng(latlng).setContent(box).openOn(map);
+}
+
+/* Leaflet popups live in the map pane, under the map controls (z-index 1000).
+   The picker gets a pane of its own on the map container, above them, moved
+   along with the map pane so the popup keeps its place and autopan works. */
+const nodePickerPane = map.createPane("nodePicker", map.getContainer());
+nodePickerPane.classList.add("node-picker-pane");
+function syncNodePickerPane(){
+    L.DomUtil.setPosition(nodePickerPane, map._getMapPanePos());
+}
+map.on("move viewreset zoomend", syncNodePickerPane);
+
+function closeNodePicker(){
+    map.closePopup();
+    previewPickerNode(null);
+}
+
+map.on("popupclose", () => previewPickerNode(null));
+map.on("zoomstart", closeNodePicker);
+
+/* ======================================================
+   BLINKING
+   ====================================================== */
+
+function escapeHtml(value){
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function isNodeVisibleForPackets(marker){
+    return !!marker && map.hasLayer(nodeLayer) && nodeLayer.hasLayer(marker);
+}
+
+function clearBlinkForMarker(marker){
+    if(activeBlinks.has(marker)){
+        const blink = activeBlinks.get(marker);
+        clearInterval(blink.interval);
+        if(blink.tooltipTimeout) clearTimeout(blink.tooltipTimeout);
+        activeBlinks.delete(marker);
+    }
+    marker.setStyle({ fillColor: marker.originalColor });
+    if(marker.tooltip){
+        map.removeLayer(marker.tooltip);
+        marker.tooltip = null;
+    }
+}
+
+function clearActiveBlinks(){
+    activeBlinks.forEach((interval, marker) => clearBlinkForMarker(marker));
+    activeBlinks.clear();
+}
+
+function clearPacketSeenHighlights(){
+    packetSeenGeneration++;
+    activePacketSeenHighlights.forEach(timeout => clearTimeout(timeout));
+    activePacketSeenHighlights = [];
+    packetSeenLayer.clearLayers();
+}
+
+/* The paths a packet took, drawn once its copies are in: each step between
+   two nodes known for sure that follow each other in a path, from its
+   signer when it is an advert to the observer that heard it, one after the
+   other along the path. A hop names a node for sure when its prefix, of two
+   bytes or more, is one node's only; a step to or from one that does not is
+   left out rather than drawn to where it may not be. */
+function schedulePacketPaths(pkt){
+    if(!map.hasLayer(packetSeenLayer) || document.hidden) return false;
+    const timeout = setTimeout(() => showPacketPaths(pkt), PACKET_SEEN_DELAY_MS);
+    activePacketSeenHighlights.push(timeout);
+    return true;
+}
+
+// Where a node is drawn, if it is on the map and shown.
+function shownLatLng(key){
+    const marker = key && markerById[key];
+    return isNodeVisibleForPackets(marker) ? marker.getLatLng() : null;
+}
+
+async function showPacketPaths(pkt){
+    if(document.hidden || !map.hasLayer(packetSeenLayer)) return;
+    const generation = mapActivityGeneration;
+    const reachGeneration = packetSeenGeneration;
+    const stale = () => generation !== mapActivityGeneration || reachGeneration !== packetSeenGeneration
+        || document.hidden || !map.hasLayer(packetSeenLayer);
+    try {
+        const res = await fetch(`/api/v1/packets/${encodeURIComponent(pkt.id)}`);
+        if(!res.ok) return;
+        const data = await res.json();
+        if(stale()) return;
+        const sender = senderOf(data);
+        // Each step once, however many observers heard it along it.
+        const steps = new Map();
+        for(const sighting of data.sightings || []){
+            const hops = (sighting.path || []).map(hop =>
+                hop.hash.length >= 4 && hop.nodes.length === 1 ? hop.nodes[0].public_key : null);
+            const chain = [sender, ...hops, sighting.observer?.public_key];
+            chain.forEach((key, i) => {
+                const next = chain[i + 1];
+                if(!key || !next || key === next) return;
+                const id = `${key}>${next}`;
+                if(!steps.has(id)) steps.set(id, {from: key, to: next, at: i});
+            });
+        }
+        for(const step of steps.values()){
+            const from = shownLatLng(step.from), to = shownLatLng(step.to);
+            if(!from || !to) continue;
+            // Along the path: a step starts as the one before it lands.
+            const start = setTimeout(() => { if(!stale()) traceStep(from, to, stale); },
+                step.at * (PACKET_TRACE_MIN_DURATION_MS + 250));
+            activePacketSeenHighlights.push(start);
+        }
+    } catch(err) {
+        console.error("Failed to draw the paths of", pkt.id, err);
+    }
+}
+
+// A step drawn as a moving trace, and a ring where it lands.
+function traceStep(from, to, stale){
+    const outline = L.polyline([from, to], {
+        color: "#fff", weight: 8, opacity: 1,
+        className: "packet-seen-trace packet-seen-outline", interactive: false
+    }).addTo(packetSeenLayer);
+    const trace = L.polyline([from, to], {
+        color: PACKET_SEEN_COLOR, weight: 6, opacity: 1,
+        className: "packet-seen-trace", interactive: false
+    }).addTo(packetSeenLayer);
+    let duration = PACKET_TRACE_MAX_DURATION_MS;
+    const element = trace.getElement();
+    if(element){
+        const length = element.getTotalLength();
+        duration = Math.min(PACKET_TRACE_MAX_DURATION_MS,
+            Math.max(PACKET_TRACE_MIN_DURATION_MS, length * PACKET_TRACE_MS_PER_PIXEL));
+        [element, outline.getElement()].forEach(el => {
+            el.style.setProperty("--packet-trace-gap", `${length + 20}px`);
+            el.style.setProperty("--packet-trace-distance", `${length + 20}px`);
+            el.style.setProperty("--packet-trace-duration", `${duration}ms`);
+        });
+    }
+    const landing = setTimeout(() => {
+        if(stale()) return;
+        const ring = L.circleMarker(to, {
+            radius: 12, color: PACKET_SEEN_COLOR, fillColor: PACKET_SEEN_COLOR,
+            fillOpacity: 0.3, opacity: 0.9, weight: 2.5,
+            className: "packet-seen-landing", interactive: false
+        }).addTo(packetSeenLayer);
+        activePacketSeenHighlights.push(setTimeout(() => packetSeenLayer.removeLayer(ring), PACKET_LANDING_DURATION_MS));
+    }, duration);
+    activePacketSeenHighlights.push(landing);
+    activePacketSeenHighlights.push(setTimeout(() => {
+        packetSeenLayer.removeLayer(trace);
+        packetSeenLayer.removeLayer(outline);
+    }, duration + PACKET_LANDING_DURATION_MS));
+}
+
+function blinkNode(marker,name,pkt){
+    if(!isNodeVisibleForPackets(marker)) return;
+
+    if(activeBlinks.has(marker)){
+        clearBlinkForMarker(marker);
+    }
+
+    const blinkStart = Date.now();
+    const tooltipDurationMs = 5000;
+    const blinkDurationMs = map.hasLayer(packetSeenLayer) ? PACKET_SEEN_DELAY_MS : tooltipDurationMs;
+    const fastBlinkStartMs = blinkDurationMs - 3000;
+    const blinkColor = "yellow";
+
+    const tooltip = L.tooltip({
+        permanent:true,
+        direction:'top',
+        offset:[0,-marker.options.radius-5],
+        className: 'blinking-tooltip'
+    })
+    .setContent(`${escapeHtml(name || "")} (${escapeHtml(pkt.type)})`)
+    .setLatLng(marker.getLatLng())
+    .addTo(map);
+
+    marker.tooltip = tooltip;
+    const tooltipTimeout = setTimeout(() => {
+        if(blinkDurationMs === tooltipDurationMs){
+            clearBlinkForMarker(marker);
+            return;
+        }
+        if(marker.tooltip){
+            map.removeLayer(marker.tooltip);
+            marker.tooltip = null;
+        }
+    }, tooltipDurationMs);
+
+    const interval = setInterval(()=>{
+        const elapsedMs = Date.now() - blinkStart;
+        const blinkPeriodMs = elapsedMs >= fastBlinkStartMs ? 250 : 500;
+        if(isNodeVisibleForPackets(marker)){
+            marker.setStyle({
+                fillColor: Math.floor(elapsedMs / blinkPeriodMs)%2===0
+                    ? blinkColor
+                    : marker.originalColor
+            });
+            marker.bringToFront();
+        } else {
+            clearBlinkForMarker(marker);
+            return;
+        }
+
+        if(elapsedMs > blinkDurationMs){
+            clearBlinkForMarker(marker);
+        }
+
+    },250);
+
+    activeBlinks.set(marker, { interval, tooltipTimeout });
+}
+
+/* ======================================================
+   TYPE FILTERS
+   ====================================================== */
+
+const FILTERS_KEY = "coreMapFilters";
+function savedFilters(){
+    try { return JSON.parse(localStorage.getItem(FILTERS_KEY) || "{}") || {}; } catch (_) { return {}; }
+}
+
+// A type's filter, in its place among the others.
+function addTypeFilter(type, saved){
+    const container = document.getElementById("map-type-filters");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.className = "filter-checkbox";
+    cb.id = `filter-type-${type || "unknown"}`;
+    cb.checked = saved.types?.[type || "unknown"] !== false;
+    cb.addEventListener("change", saveFiltersToLocalStorage);
+    cb.addEventListener("change", updateNodeVisibility);
+    // One pill per type: checkbox, colour dot and name stay together.
+    const label = document.createElement("label");
+    label.className = "map-filter";
+    const dot = document.createElement("span");
+    dot.className = "map-filter-dot";
+    dot.style.setProperty("--chip-color", typeColor(type));
+    const name = document.createElement("span");
+    name.textContent = typeName(type);
+    label.append(cb, dot, name);
+    label.dataset.order = String(NODE_TYPE_ORDER.indexOf(type));
+    const next = [...container.children].find(el => Number(el.dataset.order) > Number(label.dataset.order));
+    container.insertBefore(label, next || null);
+}
+
+function createTypeFilters(){
+    const saved = savedFilters();
+    NODE_TYPE_ORDER.filter(type => typeSet.has(type)).forEach(type => addTypeFilter(type, saved));
+    const observersOnly = document.getElementById("filter-observers-only");
+    observersOnly.checked = saved.observersOnly === true;
+    observersOnly.addEventListener("change", saveFiltersToLocalStorage);
+    observersOnly.addEventListener("change", updateNodeVisibility);
+    updateNodeVisibility();
+}
+
+function typeFilter(type){
+    return document.getElementById(`filter-type-${type || "unknown"}`);
+}
+
+function saveFiltersToLocalStorage(){
+    const state = { types: {}, observersOnly: document.getElementById("filter-observers-only").checked };
+    typeSet.forEach(type => { state.types[type || "unknown"] = typeFilter(type).checked; });
+    try { localStorage.setItem(FILTERS_KEY, JSON.stringify(state)); } catch (_) { /* storage unavailable */ }
+}
+
+function updateNodeVisibility(){
+    clearPacketSeenHighlights();
+    if(map.hasLayer(nodeLayer)){
+        nodes.forEach(n=>{
+            const marker = markerById[n.key];
+            if(!marker) return;
+            if(passesFilters(n)){
+                nodeLayer.addLayer(marker);
+            } else {
+                clearBlinkForMarker(marker);
+                nodeLayer.removeLayer(marker);
+            }
+        });
+    }
+    drawMeshLinks();
+}
+
+// Whether the filters let a node show.
+function passesFilters(n){
+    const observersOnly = document.getElementById("filter-observers-only").checked;
+    return !!typeFilter(n.type)?.checked && (!observersOnly || n.is_observer) && passesAge(n);
+}
+
+/* ======================================================
+   SHARE / RESET
+   ====================================================== */
+
+let shareViewResetTimer = null;
+// Full screen: the page turns into its kiosk mode where it is, the browser
+// fills the screen with it, and leaving the browser's full screen (Esc) leaves
+// both. Loaded as a kiosk (?kiosk), only the browser's full screen comes and
+// goes. Without that (iPhones), kiosk mode alone.
+(() => {
+    const button = document.getElementById("kiosk-button");
+    if (!button) return;
+    const root = document.documentElement;
+    const loadedAsKiosk = root.classList.contains("mesh-kiosk");
+    const enterTitle = button.title, exitTitle = button.dataset.titleExit;
+    const label = button.querySelector(".mesh-map-tool-label");
+    const sync = () => {
+        const on = loadedAsKiosk ? Boolean(document.fullscreenElement) : root.classList.contains("mesh-kiosk");
+        button.title = label.textContent = on ? exitTitle : enterTitle;
+        button.setAttribute("aria-pressed", String(on));
+        setTimeout(() => map.invalidateSize(), 50);
+    };
+    const kiosk = on => {
+        if (!loadedAsKiosk) root.classList.toggle("mesh-kiosk", on);
+        sync();
+    };
+    button.addEventListener("click", () => {
+        const on = loadedAsKiosk ? !document.fullscreenElement : !root.classList.contains("mesh-kiosk");
+        if (on) {
+            kiosk(true);
+            root.requestFullscreen?.().catch(() => {});
+        } else {
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            kiosk(false);
+        }
+    });
+    document.addEventListener("fullscreenchange", () => {
+        if (!document.fullscreenElement) kiosk(false); else sync();
+    });
+    sync();
+})();
+
+function shareCurrentView() {
+    const c = map.getCenter();
+    let url = `${window.location.origin}/map?lat=${c.lat.toFixed(6)}&lng=${c.lng.toFixed(6)}&zoom=${map.getZoom()}`;
+    if(mapMaxAge !== AGE_DEFAULT) url += `&hours=${mapMaxAge}`;
+
+    navigator.clipboard.writeText(url).then(()=>{
+        const btn = document.getElementById('share-button');
+        const label = document.getElementById('share-label');
+        const icon = document.getElementById('share-icon');
+        if (!btn.classList.contains('is-copied')) btn.dataset.shareLabel = label.textContent;
+        clearTimeout(shareViewResetTimer);
+        label.textContent = MeshI18n.t("Link copied!");
+        icon.className = 'ti ti-check';
+        btn.classList.add('is-copied');
+
+        shareViewResetTimer = setTimeout(()=>{
+            label.textContent = btn.dataset.shareLabel;
+            icon.className = 'ti ti-link';
+            btn.classList.remove('is-copied');
+            delete btn.dataset.shareLabel;
+        }, 2000);
+    });
+}
+
+function resetFiltersToDefaults(){
+    document.getElementById("filter-observers-only").checked = false;
+    typeSet.forEach(type => { typeFilter(type).checked = true; });
+    saveFiltersToLocalStorage();
+    updateNodeVisibility();
+}
+
+</script>
+
+<script src="/static/map-dashboard.js"></script>
+<script src="/static/map-inspector.js"></script>
+{% if dashboard %}
+<script src="/static/map-traffic.js"></script>
+{% endif %}
+{% endblock %}
