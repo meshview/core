@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block body_class %}mesh-data-page mesh-firehose-page{% endblock %}
+
+{% block css %}
+{% include "data-page-styles.html" %}
+<style>
+.firehose-filter { width:190px; }
+@media(max-width:700px) { .firehose-filter { flex:1; width:120px; } }
+.packet-table :is(.c-time,.c-id,.c-heard,.c-hops,.c-snr,.c-size) { white-space:nowrap; }
+.packet-table :is(.c-heard,.c-hops,.c-snr,.c-size) { font-variant-numeric:tabular-nums; }
+.packet-table td.is-empty { color:var(--mesh-muted); }
+.packet-table .c-id a { font-family:var(--mesh-mono); font-size:12.5px; }
+.packet-table .c-what { min-width:220px; }
+.what-muted { color:var(--mesh-muted); }
+.what-hash { font-family:var(--mesh-mono); font-size:12.5px; }
+.what-channel { font-weight:600; }
+/* As cards: the type over three quarters of the first line and the time in the last;
+   what it says; its id; and how it was heard, four small figures, each under its
+   label. */
+.mesh-firehose-page .packet-table.card-table.is-cards tr.packet-row { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-areas:"type type type time" "what what what what" "id id id id" "heard hops snr size"; }
+.mesh-firehose-page .card-table.is-cards .c-time { justify-self:end; }
+.mesh-firehose-page .card-table.is-cards .c-type { grid-area:type; }
+.mesh-firehose-page .card-table.is-cards .c-what { grid-area:what; min-width:0; }
+.mesh-firehose-page .card-table.is-cards .c-id { grid-area:id; }
+.mesh-firehose-page .card-table.is-cards :is(.c-heard,.c-hops,.c-snr,.c-size) { margin-top:4px; font-size:12.5px; line-height:1.3; }
+.mesh-firehose-page .card-table.is-cards :is(.c-heard,.c-hops,.c-snr,.c-size)::before { content:attr(data-label); display:block; color:var(--mesh-muted); font-size:11px; }
+.mesh-firehose-page .card-table.is-cards .c-heard { grid-area:heard; }
+.mesh-firehose-page .card-table.is-cards .c-hops { grid-area:hops; }
+.mesh-firehose-page .card-table.is-cards .c-snr { grid-area:snr; }
+.mesh-firehose-page .card-table.is-cards .c-size { grid-area:size; }
+</style>
+{% endblock %}
+
+{% block body %}
+<header class="data-heading">
+    <div class="data-title">
+        <h1>{{ "Live Traffic" | tr }}</h1>
+        <span id="live-status" class="live-status" role="status" data-state="loading">{{ "Loading packets…" | tr }}</span>
+    </div>
+    <div class="data-actions">
+        <label for="type-filter">{{ "Type" | tr }}</label>
+        <select id="type-filter" class="firehose-filter mesh-select">
+            <option value="">{{ "All types" | tr }}</option>
+        </select>
+        <button type="button" id="pause-button" class="mesh-button" aria-pressed="false">{{ "Pause" | tr }}</button>
+    </div>
+</header>
+
+    <div class="data-table-wrap" role="region" aria-label="{{ "Live packet table" | tr }}" tabindex="0">
+    <table class="packet-table card-table" data-cards-below="1000">
+        <thead>
+            <tr>
+                <th>{{ "Time" | tr }}</th>
+                <th>{{ "Type" | tr }}</th>
+                <th>{{ "What it says" | tr }}</th>
+                <th>{{ "Packet" | tr }}</th>
+                <th class="is-number">{{ "Heard" | tr }}</th>
+                <th class="is-number">{{ "Hops" | tr }}</th>
+                <th class="is-number">SNR</th>
+                <th class="is-number">{{ "Size" | tr }}</th>
+            </tr>
+        </thead>
+        <tbody id="packet_list"></tbody>
+    </table>
+    </div>
+
+<script src="/static/packet-arrival.js"></script>
+<script>
+/* ======================================================
+   PACKET TYPES: the firmware's names, a colour each
+   ====================================================== */
+const TYPE_COLORS = {
+    ADVERT: "#245ea8",
+    GRP_TXT: "#18a058",
+    GRP_DATA: "#4f9d69",
+    TXT_MSG: "#e07012",
+    REQ: "#7a4cc8",
+    RESPONSE: "#9b6fd9",
+    ANON_REQ: "#b38600",
+    ACK: "#6e6e6e",
+    PATH: "#12858b",
+    TRACE: "#cf3d7e",
+    MULTIPART: "#8a1d51",
+    CONTROL: "#765800",
+    RAW_CUSTOM: "#4b2a8a",
+};
+const TYPES = Object.keys(TYPE_COLORS);
+
+function typeTag(type) {
+    const color = TYPE_COLORS[type] || "#6c757d";
+    return `<span class="port-tag" style="--port-color:${color}">${escapeHtml(type)}</span>`;
+}
+
+/* ======================================================
+   WHAT A PACKET SAYS, as far as it can be read
+   ====================================================== */
+const NODE_TYPES = {
+    chat: "Companion",
+    repeater: "Repeater",
+    room: "Room server",
+    sensor: "Sensor",
+};
+
+function shortKey(hex) {
+    return hex ? hex.slice(0, 8) : "";
+}
+
+function what(pkt) {
+    const d = pkt.decoded || {};
+    switch (pkt.type) {
+    case "ADVERT":
+        if (!d.verified) {
+            return `<span class="what-muted">${MeshI18n.h("Advert whose signature does not hold")}</span>`;
+        }
+        return `${escapeHtml(d.node.name || shortKey(d.node.public_key))}
+                <span class="what-muted">· ${MeshI18n.h(NODE_TYPES[d.node.type] || d.node.type)}</span>`;
+    case "GRP_TXT":
+    case "GRP_DATA":
+        if (d.text != null) {
+            const sender = d.sender ? `<strong>${escapeHtml(d.sender)}</strong>: ` : "";
+            return `<span class="what-channel">${escapeHtml(d.channel)}</span> · ${sender}${escapeHtml(d.text)}`;
+        }
+        return `<span class="what-muted">${MeshI18n.h("Channel")}</span> <span class="what-hash">${escapeHtml(d.channel_hash || "?")}</span>`;
+    case "TXT_MSG":
+    case "REQ":
+    case "RESPONSE":
+    case "PATH":
+        if (!d.src_hash) break;
+        return `<span class="what-hash">${escapeHtml(d.src_hash)} → ${escapeHtml(d.dest_hash)}</span>
+                <span class="what-muted">· ${MeshI18n.h("encrypted")}</span>`;
+    case "ANON_REQ":
+        if (!d.sender) break;
+        return `<span class="what-hash">${escapeHtml(shortKey(d.sender))} → ${escapeHtml(d.dest_hash)}</span>
+                <span class="what-muted">· ${MeshI18n.h("encrypted")}</span>`;
+    case "ACK":
+        if (!d.crc) break;
+        return `<span class="what-muted">${MeshI18n.h("Acknowledges")}</span> <span class="what-hash">${escapeHtml(d.crc)}</span>`;
+    case "TRACE":
+        if (!d.route) break;
+        return `<span class="what-hash">${d.route.map(escapeHtml).join(" → ") || "—"}</span>`;
+    }
+    return `<span class="what-muted">—</span>`;
+}
+
+/* ======================================================
+   TIME AND FIGURES
+   ====================================================== */
+function formatTime(us) {
+    const date = new Date(Number(us) / 1000);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleTimeString(MeshI18n.language, {
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+}
+
+const formatNumber = value =>
+    Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+
+function fillFigures(row, pkt) {
+    const fill = (selector, text) => {
+        const cell = row.querySelector(selector);
+        cell.textContent = text ?? "—";
+        cell.classList.toggle("is-empty", text == null);
+    };
+    // How many times, by how many observers when they are fewer.
+    fill(".c-heard", pkt.heard
+        ? (pkt.observers < pkt.heard ? `${pkt.heard} (${pkt.observers})` : String(pkt.heard))
+        : null);
+    fill(".c-hops", pkt.hops != null ? String(pkt.hops) : null);
+    fill(".c-snr", pkt.best_snr != null ? `${formatNumber(pkt.best_snr)} dB` : null);
+    fill(".c-size", `${pkt.size} B`);
+}
+
+/* ======================================================
+   FETCHING
+   ====================================================== */
+// Observers go on reporting a packet for some seconds after the first, so
+// each poll looks this far back again, and the rows it finds are refreshed.
+const LOOK_BACK_US = 20 * 1000 * 1000;
+const MAX_ROWS = 400;
+const STALE_AFTER_MS = 15 * 60 * 1000;
+const FAILURES_BEFORE_OFFLINE = 2;
+
+let latestUs = null;
+let loaded = false;
+let paused = false;
+let failures = 0;
+let updateInterval = 3000;
+let selectedType = "";
+
+function updateLiveStatus() {
+    const el = document.getElementById("live-status");
+    let state = "live";
+    let text = MeshI18n.t("Live");
+    if (paused) {
+        state = "paused";
+        text = MeshI18n.t("Paused");
+    } else if (failures >= FAILURES_BEFORE_OFFLINE) {
+        state = "offline";
+        text = MeshI18n.t("Connection lost");
+    } else if (latestUs && Date.now() - latestUs / 1000 > STALE_AFTER_MS) {
+        state = "stale";
+        text = MeshI18n.t("No recent packets");
+    }
+    el.dataset.state = state;
+    el.textContent = text;
+    el.title = latestUs
+        ? MeshI18n.t("Last packet: {time}", {time: new Date(latestUs / 1000).toLocaleString(MeshI18n.language)})
+        : "";
+}
+
+function rowHtml(pkt) {
+    const payload = JSON.stringify(pkt.decoded ?? {}, null, 2);
+    return `
+<tr class="packet-row" data-id="${escapeHtml(pkt.id)}">
+    <td class="c-time">${formatTime(pkt.first_seen_us)}</td>
+    <td class="c-type">${typeTag(pkt.type)}</td>
+    <td class="c-what">${what(pkt)}</td>
+    <td class="c-id">
+        <button type="button" class="toggle-btn packet-toggle" aria-expanded="false" aria-label="${MeshI18n.h("Toggle details for packet {id}", {id: pkt.id})}"><span class="ti ti-chevron-right" aria-hidden="true"></span></button>
+        <a href="/packet/${encodeURIComponent(pkt.id)}">${escapeHtml(pkt.id)}</a>
+    </td>
+    <td class="c-heard" data-label="${MeshI18n.h("Heard")}"></td>
+    <td class="c-hops" data-label="${MeshI18n.h("Hops")}"></td>
+    <td class="c-snr" data-label="SNR"></td>
+    <td class="c-size" data-label="${MeshI18n.h("Size")}"></td>
+</tr>
+<tr class="payload-row">
+    <td colspan="8" class="payload-cell">${escapeHtml(pkt.route)} · ${escapeHtml(payload)}</td>
+</tr>`;
+}
+
+async function fetchUpdates() {
+    if (paused) return;
+    const url = new URL("/api/v1/packets", window.location.origin);
+    url.searchParams.set("limit", 100);
+    if (selectedType) url.searchParams.set("type", selectedType);
+    if (latestUs) url.searchParams.set("since", latestUs - LOOK_BACK_US);
+
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        failures = 0;
+        const highlight = loaded;
+        loaded = true;
+        const list = document.getElementById("packet_list");
+
+        // Oldest first, so that the latest ends up on top.
+        for (const pkt of (data.packets || []).reverse()) {
+            let row = list.querySelector(`.packet-row[data-id="${CSS.escape(pkt.id)}"]`);
+            if (!row) {
+                list.insertAdjacentHTML("afterbegin", rowHtml(pkt));
+                row = list.firstElementChild;
+                if (highlight) markNewPacketArrival(row);
+            }
+            fillFigures(row, pkt);
+        }
+        while (list.rows.length > MAX_ROWS * 2) list.deleteRow(-1);
+        if (data.latest_time_us && (!latestUs || data.latest_time_us > latestUs)) {
+            latestUs = data.latest_time_us;
+        }
+    } catch (err) {
+        failures += 1;
+        console.error("Packet fetch failed:", err);
+    } finally {
+        updateLiveStatus();
+    }
+}
+
+function reset() {
+    loaded = false;
+    latestUs = null;
+    document.getElementById("packet_list").innerHTML = "";
+}
+
+/* ======================================================
+   INITIALIZE PAGE
+   ====================================================== */
+document.addEventListener("DOMContentLoaded", async () => {
+    const pauseBtn = document.getElementById("pause-button");
+    const typeFilter = document.getElementById("type-filter");
+    for (const type of TYPES) typeFilter.add(new Option(type, type));
+
+    pauseBtn.addEventListener("click", () => {
+        paused = !paused;
+        pauseBtn.setAttribute("aria-pressed", String(paused));
+        pauseBtn.textContent = paused ? MeshI18n.t("Resume") : MeshI18n.t("Pause");
+        updateLiveStatus();
+        if (!paused) fetchUpdates();
+    });
+
+    typeFilter.addEventListener("change", async e => {
+        selectedType = e.target.value;
+        reset();
+        await fetchUpdates();
+    });
+
+    document.addEventListener("click", e => {
+        const btn = e.target.closest(".toggle-btn");
+        if (!btn) return;
+        const row = btn.closest(".packet-row");
+        row.classList.toggle("expanded");
+        btn.setAttribute("aria-expanded", String(row.classList.contains("expanded")));
+    });
+
+    try {
+        const cfg = await window._siteConfigPromise;
+        const seconds = cfg?.site?.firehose_interval;
+        if (Number.isFinite(seconds)) updateInterval = seconds * 1000;
+    } catch {}
+
+    fetchUpdates();
+    if (updateInterval > 0) setInterval(fetchUpdates, updateInterval);
+});
+</script>
+
+{% endblock %}
