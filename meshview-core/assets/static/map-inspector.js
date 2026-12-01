@@ -16,6 +16,40 @@
         if (!listToggle) return;
         setNodeListOpen(!STACKED.matches);
     }
+    // Over the map, the list folds away to its search, as this browser left
+    // it; it shows while a search has text, and the inspector while a node is
+    // chosen.
+    const WIDE = matchMedia('(min-width: 1200px)');
+    const FOLD_KEY = 'meshview-home-nodes-folded';
+    const foldButton = byId('node-panel-fold');
+    let listFolded = false;
+    try { listFolded = localStorage.getItem(FOLD_KEY) === '1'; } catch {}
+    window.syncNodePanelFold = () => {
+        if (!foldButton) return;
+        const inspecting = !byId('mesh-node-inspector').hidden;
+        const searching = byId('node-search').value.trim() !== '';
+        const shut = WIDE.matches && listFolded && !inspecting && !searching;
+        panel.classList.toggle('is-folded', shut);
+        foldButton.setAttribute('aria-expanded', String(!shut));
+        const label = MeshI18n.t(shut ? "Show the node list" : "Hide the node list");
+        foldButton.title = label;
+        foldButton.setAttribute('aria-label', label);
+    };
+    if (foldButton) {
+        foldButton.addEventListener('click', () => {
+            listFolded = !panel.classList.contains('is-folded');
+            // Shown for a search, folding it away clears the search.
+            if (listFolded && byId('node-search').value) {
+                byId('node-search').value = '';
+                window.renderNodeExplorer?.();
+            }
+            try { listFolded ? localStorage.setItem(FOLD_KEY, '1') : localStorage.removeItem(FOLD_KEY); } catch {}
+            syncNodePanelFold();
+        });
+        byId('node-search').addEventListener('input', () => syncNodePanelFold());
+        WIDE.addEventListener('change', () => syncNodePanelFold());
+        syncNodePanelFold();
+    }
     if (listToggle) {
         listToggle.addEventListener('click', () => {
             const open = listBody.hidden;
@@ -170,6 +204,7 @@
         inspectedKey = key;
         byId('mesh-node-browser').hidden = true;
         byId('mesh-node-inspector').hidden = false;
+        syncNodePanelFold();
         byId('inspector-node-link').href = `/node/${encodeURIComponent(key)}`;
         byId('inspector-radio-link').href = `/radio/${encodeURIComponent(key)}`;
         heading(node);
@@ -231,6 +266,7 @@
         byId('mesh-node-inspector').hidden = true;
         byId('mesh-node-browser').hidden = false;
         setNodeListOpen(true);
+        syncNodePanelFold();
         byId('node-search').focus({preventScroll:true});
     });
 })();

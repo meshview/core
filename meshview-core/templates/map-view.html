@@ -148,13 +148,15 @@ if (new URLSearchParams(location.search).has('kiosk')) {
 .mesh-panel-toggle[aria-expanded="false"] svg { transform:rotate(-90deg); }
 .mesh-node-panel:has(.mesh-node-browser-body[hidden]) .mesh-panel-title { border-bottom:0; }
 .mesh-search-row { position:relative; display:flex; align-items:center; padding:12px 14px; border-bottom:1px solid var(--mesh-border); }
-.mesh-search-row svg { position:absolute; left:26px; width:17px; height:17px; color:var(--mesh-muted); pointer-events:none; }
-.mesh-search { width:100%; height:var(--mesh-control); padding:0 64px 0 36px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); font-size:13.5px; }
-.mesh-search-row .mesh-count { position:absolute; right:22px; pointer-events:none; }
+.mesh-search-row > svg { position:absolute; left:26px; width:17px; height:17px; color:var(--mesh-muted); pointer-events:none; }
+.mesh-search { width:100%; height:var(--mesh-control); padding:0 10px 0 33px; text-overflow:ellipsis; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); font-size:13.5px; }
+/* Over the map, the list folds away to its search, as tall as the zoom
+   beside it, by the button beside the search that counts what it lists. */
+.mesh-node-fold { display:none; }
 /* Beside the map the list needs no heading: the search, with its count, is it.
    Under the map it keeps its heading, to fold it away. */
 @media(min-width:1200px) { .mesh-node-browser > .mesh-panel-title { display:none; } }
-@media(max-width:1199px) { .mesh-search-row .mesh-count { display:none; } .mesh-search { padding-right:12px; } }
+
 .mesh-node-list { flex:1; min-height:0; overflow:auto; }
 .mesh-node-row { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:8px 14px; border:0; border-bottom:1px solid var(--mesh-border-soft); background:transparent; text-align:left; }
 .mesh-node-row:hover,.mesh-node-row:focus-visible { background:var(--mesh-surface-2); }
@@ -231,18 +233,30 @@ a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--me
     :is(.mesh-dashboard,.mesh-map-only) :is(.mesh-explorer,.mesh-map-panel) { position:absolute; inset:0; }
     #map-wrapper,#map { height:100%; }
 
-    .mesh-dashboard { --side:352px; --top:26px; --bottom:296px; }
+    .mesh-dashboard { --side:352px; --top:16px; --bottom:296px; }
     .mesh-dashboard:has(.mesh-traffic.is-folded) { --bottom:84px; }
     .mesh-dashboard .mesh-node-panel { position:absolute; z-index:1000; top:16px; left:16px; bottom:16px; width:320px; }
     .mesh-dashboard .mesh-node-panel:has(.mesh-node-browser-body[hidden]) { bottom:auto; }
-    .mesh-dashboard .mesh-traffic { position:absolute; z-index:1000; left:var(--side); right:16px; bottom:16px; height:264px; }
+    .mesh-dashboard .mesh-traffic { position:absolute; z-index:1000; left:var(--low, var(--side)); right:16px; bottom:16px; height:264px; }
     .mesh-dashboard .mesh-traffic.is-folded { height:auto; }
     .mesh-dashboard .mesh-map-panel .leaflet-top { top:calc(var(--top) - 10px); }
     .mesh-dashboard .mesh-map-panel .leaflet-left { left:calc(var(--side) - 10px); }
     /* The attribution goes to the footer, which these pages always show. */
     .mesh-map-panel .leaflet-control-attribution { display:none; }
     .mesh-footer-attribution { display:inline; }
-    .mesh-dashboard #filter-container { position:absolute; z-index:1000; left:var(--side); bottom:var(--bottom); max-width:calc(100% - var(--side) - 16px); }
+    .mesh-dashboard #filter-container { position:absolute; z-index:1000; left:var(--low, var(--side)); bottom:var(--bottom); max-width:calc(100% - var(--low, var(--side)) - 16px); }
+    /* The node list folded to its search: the filters and the traffic under
+       it take the width it leaves. */
+    .mesh-dashboard:has(.mesh-node-panel.is-folded) { --low:16px; }
+    .mesh-dashboard .mesh-node-panel.is-folded { bottom:auto; }
+    .mesh-dashboard .mesh-node-panel.is-folded .mesh-node-list { display:none; }
+    .mesh-dashboard .mesh-node-panel.is-folded .mesh-search-row { min-height:72px; border-bottom:0; }
+    .mesh-dashboard .mesh-node-fold { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; height:var(--mesh-control); margin-left:6px; padding:0 6px 0 5px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); color:var(--mesh-muted); }
+    .mesh-dashboard .mesh-node-fold:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
+    /* The button is its frame: the count needs no pill of its own there. */
+    .mesh-dashboard .mesh-node-fold .mesh-count { padding:0 0 0 3px; background:none; }
+    .mesh-dashboard .mesh-node-fold svg { width:16px; height:16px; transform:rotate(180deg); transition:transform .2s ease; }
+    .mesh-dashboard .mesh-node-panel.is-folded .mesh-node-fold svg { transform:none; }
 
     .mesh-map-only #filter-container { position:absolute; z-index:1000; left:16px; bottom:16px; max-width:calc(100% - 220px); }
 }
@@ -348,8 +362,8 @@ html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
             <div class="mesh-search-row">
                 <label class="visually-hidden" for="node-search">{{ "Search nodes" | tr }}</label>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6 -6"/></svg>
-                <input id="node-search" class="mesh-search" type="search" placeholder="{{ "Name or public key…" | tr }}" autocomplete="off">
-                <span class="mesh-count node-result-count" aria-hidden="true">—</span>
+                <input id="node-search" class="mesh-search" type="search" placeholder="{{ "Name or key…" | tr }}" autocomplete="off">
+                <button type="button" id="node-panel-fold" class="mesh-node-fold" aria-expanded="true" aria-controls="mesh-node-list" title="{{ "Hide the node list" | tr }}" aria-label="{{ "Hide the node list" | tr }}"><span class="mesh-count node-result-count" aria-hidden="true">—</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg></button>
             </div>
             <div id="mesh-node-list" class="mesh-node-list" aria-live="polite"><p class="mesh-empty is-loading">{{ "Loading nodes…" | tr }}</p></div>
         </div>
