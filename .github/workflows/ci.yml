@@ -21,6 +21,10 @@ on:
       - '!**/README.md'
       - '!docs/**'
       - 'docs/configuration.md'
+  # By hand, from the Actions tab or `gh workflow run ci.yml`: for when the
+  # filter above leaves out a push that should be checked, such as the first
+  # one of a repository, whose last commit only touched documentation.
+  workflow_dispatch:
   pull_request:
     paths:
       - '**'
