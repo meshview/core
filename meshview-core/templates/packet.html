@@ -320,20 +320,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     card.hidden = false;
 
     const body = document.getElementById("seen-table-body");
-    const hopCountLabel = count => {
-        if (direct) return MeshI18n.t("{count} hops still to go", {count});
-        if (count === 0) return MeshI18n.t("Direct (0 hops)");
-        const keys = {one: "{count} hop", few: "{count} hops (few)", many: "{count} hops (many)"};
-        const category = new Intl.PluralRules(MeshI18n.language).select(count);
-        return MeshI18n.t(keys[category] || "{count} hops", {count});
+    // The sightings by how far they came, in bands that double: 0, 1, 2–3,
+    // 4–7, 8–15… A path can be long and every observer hear it after a
+    // different count, so one group per count would be a group per row. The
+    // bands are the same for every packet, and each row keeps its own count.
+    const bandOf = hops => hops < 2 ? hops : 2 ** Math.floor(Math.log2(hops));
+    const bandLabel = from => {
+        const to = from * 2 - 1;
+        if (direct) {
+            if (from === 0) return MeshI18n.t("No hops still to go");
+            if (from === 1) return MeshI18n.t("1 hop still to go");
+            return MeshI18n.t("{from} to {to} hops still to go", {from, to});
+        }
+        if (from === 0) return MeshI18n.t("Direct (0 hops)");
+        if (from === 1) return MeshI18n.t("1 hop");
+        return MeshI18n.t("{from} to {to} hops", {from, to});
     };
     const groups = new Map();
     for (const s of pkt.sightings) {
-        if (!groups.has(s.hops)) groups.set(s.hops, []);
-        groups.get(s.hops).push(s);
+        const band = bandOf(s.hops);
+        if (!groups.has(band)) groups.set(band, []);
+        groups.get(band).push(s);
     }
-    body.innerHTML = [...groups.keys()].sort((a, b) => a - b).map(count => {
-        const rows = groups.get(count).map(s => {
+    body.innerHTML = [...groups.keys()].sort((a, b) => a - b).map(band => {
+        const sightings = groups.get(band).sort((a, b) => a.hops - b.hops || a.rx_time_us - b.rx_time_us);
+        const rows = sightings.map(s => {
             const hops = direct && s.hops > 0 ? `→\u00a0${s.hops}` : String(s.hops);
             const path = pkt.type === "TRACE"
                 ? DASH
@@ -351,7 +362,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             </tr>`;
         }).join("");
         return `
-            <tr class="hop-group"><td colspan="6"><span class="ti ti-repeat" aria-hidden="true"></span> ${escapeHtml(hopCountLabel(count))} (${groups.get(count).length})</td></tr>
+            <tr class="hop-group"><td colspan="6"><span class="ti ti-repeat" aria-hidden="true"></span> ${escapeHtml(bandLabel(band))} (${sightings.length})</td></tr>
             ${rows}`;
     }).join("");
     document.getElementById("seen-count").textContent = `(${pkt.sightings.length})`;
