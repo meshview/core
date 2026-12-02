@@ -232,6 +232,9 @@ pub struct Ingest {
     /// Minutes between the observer statistics kept for each observer; 0 keeps
     /// every one. A restart is kept whatever this says.
     pub observer_stats_minutes: u32,
+    /// Hashtag channels to read, by name, with or without their `#`: each the
+    /// same as a `[[channel]]` with only its name, in one line for many.
+    pub hashtags: Vec<String>,
     /// Whether hashtag channels are found by trying names: the built-in list,
     /// the file below, and the hashtags people mention in the channels read.
     pub discover_hashtags: bool,
@@ -243,6 +246,7 @@ impl Default for Ingest {
     fn default() -> Self {
         Self {
             observer_stats_minutes: 5,
+            hashtags: Vec::new(),
             discover_hashtags: true,
             hashtag_wordlist: String::new(),
         }
@@ -699,6 +703,18 @@ mod tests {
         assert_eq!(config.channels.len(), 2);
         assert_eq!(config.channels[0].key, None);
         assert_eq!(config.channels[1].name, "Mesh");
+    }
+
+    #[test]
+    fn hashtags_are_a_list_of_names() {
+        let config = Config::parse("[ingest]\nhashtags = [\"#marin\", \"csi\"]\n").unwrap();
+        assert_eq!(config.ingest.hashtags, ["#marin", "csi"]);
+        let config = Config::parse_with_env(
+            "",
+            env(&[("MESHVIEW_CORE_INGEST__HASHTAGS", r##"["#csy"]"##)]),
+        )
+        .unwrap();
+        assert_eq!(config.ingest.hashtags, ["#csy"]);
     }
 
     #[test]

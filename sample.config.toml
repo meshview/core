@@ -101,6 +101,9 @@ tls_client_key = ""
 # Minutes between the statistics kept for each observer; 0 keeps every one. A
 # restart is kept whatever this says.
 observer_stats_minutes = 5
+# Hashtag channels to read, by name: the same as a [[channel]] below with only
+# a name, in one line for many. What they say is shown on the site.
+hashtags = []
 # Find hashtag channels by trying names: a built-in list, the file below, and
 # the hashtags people mention in the channels read.
 discover_hashtags = true

@@ -177,13 +177,15 @@ What is kept of what arrives.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `observer_stats_minutes` | whole number | `5` | Minutes between the statistics kept for each observer (battery, noise floor, airtime, errors), from the status observers send every few seconds. `0` keeps every one. A restart, seen as the uptime going down, is kept whatever this says. |
+| `hashtags` | list of strings | `[]` | Hashtag channels to read, by name, with or without their `#`, such as `["#marin", "#csi"]`: each the same as a [`[[channel]]`](#channel) with only its name, in one line for many. Names are taken in lowercase, as the apps make them. |
 | `discover_hashtags` | boolean | `true` | Find hashtag channels by trying names. A hashtag channel's key is made from its name, so anybody who knows the name can read it; this tries a built-in list, the file below, and the hashtags people mention in the channels already read. A channel found is read from then on as any other. |
 | `hashtag_wordlist` | string | `""` | A file of more hashtag names to try, one per line, with or without their `#`. |
 
 ### `[[channel]]`
 
 The group channels to read besides Public, which is always read. One table for
-each; what they say is shown on the site.
+each; what they say is shown on the site. Hashtag channels alone are shorter in
+[`[ingest] hashtags`](#ingest).
 
 | Key | Type | Default | Description |
 |---|---|---|---|

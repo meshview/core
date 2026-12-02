@@ -199,14 +199,9 @@ impl Hashtags {
 
     /// Adds a name to try, as `#name`, lowercase, as the apps make them.
     fn add(&mut self, name: &str) -> bool {
-        let name = name.trim().trim_start_matches('#').to_lowercase();
-        if name.is_empty()
-            || name.chars().count() > MAX_NAME
-            || name.chars().any(|c| c.is_whitespace() || c.is_control())
-        {
+        let Some(name) = hashtag_name(name) else {
             return false;
-        }
-        let name = format!("#{name}");
+        };
         if !self.known.insert(name.clone()) {
             return false;
         }
@@ -251,6 +246,20 @@ impl Hashtags {
     }
 }
 
+/// A hashtag channel's name as the apps make it, `#name` in lowercase, from
+/// one with or without its `#`; `None` when it cannot be one: empty, longer
+/// than [`MAX_NAME`], or with spaces.
+pub fn hashtag_name(name: &str) -> Option<String> {
+    let name = name.trim().trim_start_matches('#').to_lowercase();
+    if name.is_empty()
+        || name.chars().count() > MAX_NAME
+        || name.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    Some(format!("#{name}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +273,8 @@ mod tests {
         assert!(hashtags.known.contains("#marin"));
         assert!(!hashtags.add("two words"));
         assert_eq!(hashtags.len(), before + 1);
+        assert_eq!(hashtag_name(" Marin ").as_deref(), Some("#marin"));
+        assert_eq!(hashtag_name("#").as_deref(), None);
     }
 
     #[test]

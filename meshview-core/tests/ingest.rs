@@ -37,7 +37,9 @@ async fn messages_are_stored_as_agreed() {
         // Public, #bueu and #galicia; not the one with a key of its own.
         ("messages", vec![3]),
         ("channels", vec![1]),
-        ("channel rows", vec![3]),
+        // Public, #galicia, #marin and #bueu.
+        ("channel rows", vec![4]),
+        ("configured", vec![2]),
         // The first, and the restart.
         ("stats", vec![2]),
         ("observer", vec![7006]),

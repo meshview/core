@@ -145,7 +145,12 @@ pub type Left = Vec<(&'static str, Vec<i64>)>;
 /// Feeds a store a little of everything, checking what each message came to,
 /// and answers what is left in the database: the same, whichever it is.
 pub async fn scenario(pool: Pool) -> Left {
-    let config = Config::parse("[[channel]]\nname = \"#galicia\"\n").unwrap();
+    // A hashtag in the list too, in the case it was written, and one already
+    // a [[channel]]: once each, as the apps name them.
+    let config = Config::parse(
+        "[ingest]\nhashtags = [\"Marin\", \"#galicia\"]\n\n[[channel]]\nname = \"#galicia\"\n",
+    )
+    .unwrap();
     let mut store = Store::new(pool.clone(), &config).await.unwrap();
     let (a, b, repeater) = (key(1), key(2), key(3));
     let public = ChannelSecret::public();
@@ -314,6 +319,10 @@ pub async fn scenario(pool: Pool) -> Left {
             "SELECT count(*) FROM channel WHERE source = 'discovered' AND name = '#bueu'",
         ),
         ("channel rows", "SELECT count(*) FROM channel"),
+        (
+            "configured",
+            "SELECT count(*) FROM channel WHERE source = 'config' AND name IN ('#galicia', '#marin')",
+        ),
         ("stats", "SELECT count(*) FROM observer_stats"),
         (
             "observer",

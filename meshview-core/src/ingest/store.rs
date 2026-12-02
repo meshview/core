@@ -17,7 +17,7 @@
 //! than the last one taken, as the firmware takes them; a channel's message
 //! only when its MAC holds.
 
-use super::hashtags::Hashtags;
+use super::hashtags::{Hashtags, hashtag_name};
 use crate::config::Config;
 use crate::db::Pool;
 use crate::db::write::{self, Arg, Tx};
@@ -143,6 +143,15 @@ impl Store {
                 ),
             };
             wanted.push((name, secret, "config"));
+        }
+        for name in &config.ingest.hashtags {
+            let name = hashtag_name(name).with_context(|| {
+                format!("[ingest] hashtags: {name:?} is not a hashtag channel's name")
+            })?;
+            if !wanted.iter().any(|(other, _, _)| *other == name) {
+                let secret = ChannelSecret::hashtag(&name);
+                wanted.push((name, secret, "config"));
+            }
         }
 
         let now = now_us();

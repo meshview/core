@@ -167,7 +167,8 @@ only what the text says, since anybody with the key can write any name; the
 sender's clock is kept as it came.
 
 The channels read are Public, always; those in the configuration (see
-[`[[channel]]`](configuration.md#channel)); and, with `[ingest]
+[`[[channel]]`](configuration.md#channel) and
+[`[ingest] hashtags`](configuration.md#ingest)); and, with `[ingest]
 discover_hashtags`, the hashtag channels found by name. A hashtag channel's key
 is made from its name, so anybody who knows the name can read it. The names
 tried are a built-in list, those in `[ingest] hashtag_wordlist`, and the
