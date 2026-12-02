@@ -238,8 +238,8 @@ pub async fn scenario(pool: Pool) -> Left {
     // Public, which mentions a hashtag; then that hashtag, found; then a
     // channel configured; then one nobody can read.
     for (secret, text) in [
-        (public.clone(), "Ana: pasaos por #vigo"),
-        (ChannelSecret::hashtag("#vigo"), "Bea: probando"),
+        (public.clone(), "Ana: pasaos por #bueu"),
+        (ChannelSecret::hashtag("#bueu"), "Bea: probando"),
         (ChannelSecret::hashtag("#galicia"), "Cris: bos días"),
         (ChannelSecret::new(&[9; 16]).unwrap(), "Dani: secreto"),
     ] {
@@ -311,7 +311,7 @@ pub async fn scenario(pool: Pool) -> Left {
         ("messages", "SELECT count(*) FROM text_message"),
         (
             "channels",
-            "SELECT count(*) FROM channel WHERE source = 'discovered' AND name = '#vigo'",
+            "SELECT count(*) FROM channel WHERE source = 'discovered' AND name = '#bueu'",
         ),
         ("channel rows", "SELECT count(*) FROM channel"),
         ("stats", "SELECT count(*) FROM observer_stats"),
@@ -436,7 +436,7 @@ pub async fn api_answers(pool: Pool) -> Vec<Value> {
     answers.push(get("/api/v1/packets/count".into()).await);
     // The messages: all, by a name's piece, by a piece too short for the
     // index, by channel, and the channels.
-    for query in ["", "search=BEA", "search=os", "channel=%23vigo"] {
+    for query in ["", "search=BEA", "search=os", "channel=%23bueu"] {
         answers.push(untimed(get(format!("/api/v1/messages?{query}")).await));
     }
     answers.push(get("/api/v1/messages/channels".into()).await);

@@ -81,13 +81,11 @@ const BUILT_IN: &[&str] = &[
     "probas",
     "proba",
     "axuda",
-    "noticias",
     "tempo",
     "testes",
     "teste",
     "ajuda",
     "emergencia",
-    "repetidores",
     "galicia",
     "asturias",
     "madrid",
@@ -105,8 +103,49 @@ const BUILT_IN: &[&str] = &[
     "canarias",
     "baleares",
     "rioja",
+    // Galicia's cities and provinces.
+    "galiza",
+    "coruna",
+    "acoruna",
+    "corunha",
+    "santiago",
+    "compostela",
+    "ferrol",
+    "lugo",
+    "ourense",
+    "pontevedra",
+    "vigo",
+    // Portugal's: its districts and regions, with and without their accents.
     "lisboa",
     "porto",
+    "aveiro",
+    "beja",
+    "braga",
+    "braganca",
+    "bragança",
+    "castelo-branco",
+    "coimbra",
+    "evora",
+    "évora",
+    "faro",
+    "guarda",
+    "leiria",
+    "portalegre",
+    "santarem",
+    "santarém",
+    "setubal",
+    "setúbal",
+    "viana",
+    "viana-do-castelo",
+    "vila-real",
+    "viseu",
+    "gaia",
+    "minho",
+    "alentejo",
+    "algarve",
+    "madeira",
+    "acores",
+    "açores",
     "norte",
     "sul",
 ];
@@ -221,17 +260,24 @@ mod tests {
         let mut hashtags = Hashtags::new(None).unwrap();
         let before = hashtags.len();
         assert!(!hashtags.add("#Test"));
-        assert!(hashtags.add("#Vigo"));
-        assert!(hashtags.known.contains("#vigo"));
+        assert!(hashtags.add("#Marin"));
+        assert!(hashtags.known.contains("#marin"));
         assert!(!hashtags.add("two words"));
         assert_eq!(hashtags.len(), before + 1);
     }
 
     #[test]
+    fn no_name_is_built_in_twice() {
+        let names: HashSet<_> = BUILT_IN.iter().collect();
+        assert_eq!(names.len(), BUILT_IN.len());
+        assert_eq!(Hashtags::new(None).unwrap().len(), BUILT_IN.len());
+    }
+
+    #[test]
     fn hashtags_mentioned_are_learnt() {
         let mut hashtags = Hashtags::new(None).unwrap();
-        hashtags.learn("pasaos por #Vigo, y por #test! #no#valid");
-        assert!(hashtags.known.contains("#vigo"));
+        hashtags.learn("pasaos por #Marin, y por #test! #no#valid");
+        assert!(hashtags.known.contains("#marin"));
         assert!(!hashtags.known.contains("#no#valid"));
         assert_eq!(hashtags.learnt, 1);
     }

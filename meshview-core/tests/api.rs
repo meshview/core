@@ -129,10 +129,10 @@ async fn the_packets_are_answered_as_read() {
     assert_eq!(said(&nodes[20]).len(), 3);
     assert_eq!(said(&nodes[21]), ["Bea: probando"]);
     assert_eq!(said(&nodes[22]).len(), 2);
-    assert_eq!(nodes[23]["messages"][0]["channel"], "#vigo");
+    assert_eq!(nodes[23]["messages"][0]["channel"], "#bueu");
     assert_eq!(
         nodes[24]["channels"],
-        json!(["#galicia", "#vigo", "Public"])
+        json!(["#bueu", "#galicia", "Public"])
     );
     // The stats, from the counts kept as the packets were heard.
     let summary = &nodes[25];
@@ -220,15 +220,15 @@ async fn the_packets_are_answered_as_read() {
         .filter_map(|packet| packet["decoded"]["text"].as_str())
         .collect();
     assert_eq!(texts.len(), 3);
-    assert!(texts.contains(&"pasaos por #vigo"));
-    let vigo = answers[1..]
+    assert!(texts.contains(&"pasaos por #bueu"));
+    let bueu = answers[1..]
         .iter()
         .find(|packet| packet["decoded"]["text"] == "probando")
         .unwrap();
-    assert_eq!(vigo["decoded"]["channel"], "#vigo");
-    assert_eq!(vigo["decoded"]["sender"], "Bea");
+    assert_eq!(bueu["decoded"]["channel"], "#bueu");
+    assert_eq!(bueu["decoded"]["sender"], "Bea");
     // Its path's one hop is a prefix of the repeater's key? No: 0x22 is nobody's.
-    assert_eq!(vigo["sightings"][0]["path"][0]["hash"], "22");
+    assert_eq!(bueu["sightings"][0]["path"][0]["hash"], "22");
     assert!(
         answers[1..]
             .iter()
