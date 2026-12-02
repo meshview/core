@@ -15,7 +15,7 @@ that a crate can be added beside it when it is worth it.
 | `meshview-core/src/config.rs` | The configuration: TOML, environment variables, defaults. |
 | `meshview-core/src/db/` | The database. `mod.rs` is what holds for either, and the pool that is one or the other; `sqlite/` and `postgres/` everything that knows which, each with its queries; `write.rs` the SQL the ingester and the jobs write, once for both. |
 | `meshview-core/migrations/sqlite/`, `meshview-core/migrations/postgres/` | The migrations of each database, compiled into the binary. |
-| `meshview-core/src/ingest/` | MQTT ingestion: the connection (`mod.rs`), reaching the broker at whichever of its addresses answers first (`eyeballs.rs`, which Meshview has too), storing a message (`store.rs`), and finding hashtag channels (`hashtags.rs`). |
+| `meshview-core/src/ingest/` | MQTT ingestion: the connection (`mod.rs`, through the lora-mqtt crate), storing a message (`store.rs`), and finding hashtag channels (`hashtags.rs`). |
 | `meshview-core/src/coverage.rs` | Predicted coverage: where a node is heard, sampled around it with the ITM. |
 | `meshview-core/src/web/` | HTTP: the pages (`pages.rs`), the API router, its reference (`reference.rs`) and the probes (`health.rs`). `web/api/` has the API's endpoints, its errors and its parameter parsing. |
 | `meshview-core/src/jobs.rs` | The daily cleanup and snapshot, and their schedule. |
