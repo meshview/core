@@ -135,6 +135,35 @@ API show as they are asked: who a direct packet is for and from, by the first
 byte of their keys, a trace's route, an acknowledgement's checksum, a node
 discovery's request or answer.
 
+### Who sent it
+
+Most MeshCore packets do not say who sent them, or say it by a single byte, the
+first of the sender's key, which many nodes share in any mesh of some size. This
+is what each type carries, as the firmware builds it (`src/Packet.h`,
+`src/Mesh.cpp`):
+
+| Type | What it is | Who sent it |
+|---|---|---|
+| `ADVERT` | A node announcing itself | Its whole key, **proven** by its signature over the key, the timestamp and the data. |
+| `ANON_REQ` | A request from a node the destination may not know yet, such as a login to a repeater or a room server | The sender's whole key and the first byte of the destination's. Not proven: only the destination can check the MAC, so the key is what the packet says. |
+| `CONTROL` | Node discovery | A request: nobody, only a tag and the node types asked for. An answer: the whole key of the node answering, or its first 8 bytes when only those were asked for; unsigned. |
+| `REQ`, `RESPONSE`, `TXT_MSG`, `PATH` | A request and its answer, a direct message, a path returned | The first byte of the destination's key and of the sender's; the rest is encrypted. |
+| `GRP_TXT`, `GRP_DATA` | A channel's message or data | Nobody: the first byte of the channel's key. A message read starts with a name, which is only what its text says: anybody with the key can write any. |
+| `ACK`, `MULTIPART` | An acknowledgement, or several | Nobody: a checksum of the message acknowledged, which matches it to its message without naming anybody. |
+| `TRACE` | A route traced, with the signal of each hop | Not who sent it: the hops of the route, by a few bytes of their keys. |
+| `RAW_CUSTOM` | An application's own bytes | Nobody that can be told. |
+
+Whatever the type, the observer that heard a packet is known by its whole key,
+from the topic it publishes on, and each hop of a flood's path is a prefix of
+the key of the repeater that relayed it.
+
+So only an advert is put down to a node: it is what the node's page lists as
+sent by it, and what the map draws travelling from its sender. Any other packet
+is shown, with what it says in the clear, as sent by nobody in particular. A
+key that comes without a signature, as in an `ANON_REQ` or a discovery's
+answer, is shown as the packet gives it, and never made a node, as anybody can
+write somebody else's.
+
 ### Adverts
 
 An advert is the only packet that proves who sent it. Its Ed25519 signature,
