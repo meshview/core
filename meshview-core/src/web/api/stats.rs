@@ -393,7 +393,7 @@ fn doings(names: &Names, rows: &[NodeHourRow]) -> (HashMap<Vec<u8>, Doings>, i64
     path = "/stats/top",
     tag = "stats",
     params(
-        ("type" = Option<String>, Query, description = "Only nodes of this type: `chat`, `repeater`, `room` or `sensor`."),
+        ("type" = Option<String>, Query, description = "Only nodes of this type: `chat`, `repeater`, `room`, `sensor` or `none`."),
         ("limit" = Option<i64>, Query, description = "Up to this many, 1 to 500. Default 50."),
         ("offset" = Option<i64>, Query, description = "Skip this many first. Default 0."),
     ),

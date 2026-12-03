@@ -61,6 +61,7 @@
             <option value="chat">{{ "Companion" | tr }}</option>
             <option value="room">{{ "Room server" | tr }}</option>
             <option value="sensor">{{ "Sensor" | tr }}</option>
+            <option value="none">{{ "Unknown" | tr }}</option>
         </select>
         <a class="mesh-button is-icon-mobile" href="/stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M4 20h14"/></svg><span class="mesh-button-label">{{ "View statistics" | tr }}</span><span class="mesh-go" aria-hidden="true">↗</span></a>
     </div>
@@ -95,7 +96,7 @@
 
 <script>
 const PAGE_SIZE = 50;
-const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor"};
+const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor", none: "Unknown"};
 let loadedRows = 0;
 let totalRows = 0;
 let loading = false;

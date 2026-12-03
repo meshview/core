@@ -265,7 +265,7 @@ const minStatusMs = 300;
 
 const headers = document.querySelectorAll("thead th");
 const keyMap = ["name", "type", "lat", "lon", "is_observer", "last_seen_us", "public_key"];
-const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor"};
+const NODE_TYPES = {chat: "Companion", repeater: "Repeater", room: "Room server", sensor: "Sensor", none: "Unknown"};
 const typeName = type => type ? MeshI18n.t(NODE_TYPES[type] || type) : null;
 
 function debounce(fn, delay = 250) {

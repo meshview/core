@@ -1038,7 +1038,8 @@ function toMapNode(n){
         lat: n.lat ?? null,
         long: n.lon ?? null,
         name: n.name || "",
-        type: n.type || "",
+        // An advert that says no type (none) is drawn as an unknown one.
+        type: n.type === "none" ? "" : n.type || "",
         last_seen_us: n.last_seen_us || null,
         is_observer: n.is_observer === true,
     };

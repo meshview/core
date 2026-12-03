@@ -28,6 +28,9 @@ const NODE_TYPES = {
     repeater: "Repeater",
     room: "Room server",
     sensor: "Sensor",
+    // ADV_TYPE_NONE: an advert that says no type, or one the firmware has no
+    // name for.
+    none: "Unknown",
 };
 
 function shortKey(hex) {

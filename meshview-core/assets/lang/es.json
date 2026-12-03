@@ -455,6 +455,7 @@
     "Unable to load messages. Retrying automatically…": "No se pudieron cargar los mensajes. Reintentando automáticamente…",
     "Unable to load nodes. Reload to try again.": "No se pudieron cargar los nodos. Recargue para reintentar.",
     "Unable to load traffic. Use Refresh to try again.": "No se pudo cargar el tráfico. Pulse Actualizar para reintentar.",
+    "Unknown": "Desconocido",
     "Unknown channel": "Canal desconocido",
     "Unknown sender": "Remitente desconocido",
     "Unknown time": "Hora desconocida",

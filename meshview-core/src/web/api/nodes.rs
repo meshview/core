@@ -39,7 +39,7 @@ pub struct NodeDoc {
     /// has not been heard, as it says itself; null until one of them does.
     #[schema(example = "Pastoriza")]
     name: Option<String>,
-    /// What it is, as its advert says: `chat`, `repeater`, `room` or `sensor`.
+    /// What it is, as its advert says: `chat`, `repeater`, `room`, `sensor` or `none`.
     #[schema(example = "repeater")]
     r#type: Option<String>,
     /// Its position, in degrees, as its advert says, or, failing that, an
@@ -92,7 +92,7 @@ fn listed(row: &NodeListRow) -> Value {
     tag = "nodes",
     params(
         ("days_active" = Option<i64>, Query, description = "Only nodes heard of in the last this many days."),
-        ("type" = Option<String>, Query, description = "Only nodes of this type: `chat`, `repeater`, `room` or `sensor`."),
+        ("type" = Option<String>, Query, description = "Only nodes of this type: `chat`, `repeater`, `room`, `sensor` or `none`."),
         ("search" = Option<String>, Query, description = "Only nodes whose name has this in it, in any case, or whose public key starts with it, in hexadecimal."),
         ("keys" = Option<String>, Query, description = "Only these nodes, by public key in hexadecimal, separated by commas; up to 500."),
         ("sort" = Option<String>, Query, description = "The order: `name`, `type`, `lat`, `lon`, `is_observer`, `last_seen_us` or `public_key`, with a `-` before it for the other way. Default `name`."),

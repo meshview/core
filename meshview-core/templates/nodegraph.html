@@ -204,6 +204,8 @@ async function loadData() {
         degree.set(link.b, (degree.get(link.b) || 0) + 1);
     });
     nodes = found.map(n => {
+        // An advert that says no type (none) is drawn as an unknown one.
+        if (n.type === "none") n = { ...n, type: null };
         const relays = n.type === "repeater" || n.type === "room";
         return {
             name: n.public_key,
