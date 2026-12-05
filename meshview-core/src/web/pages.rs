@@ -130,7 +130,7 @@ fn preview_image(domain: &str, preview: Preview) -> String {
     };
     let domain = domain.trim().trim_end_matches('/');
     if domain.is_empty() {
-        format!("https://meshview.github.io/{project}")
+        format!("https://meshview.github.io/core/{project}")
     } else if domain.starts_with("https://") || domain.starts_with("http://") {
         format!("{domain}/static/{own}")
     } else {
@@ -706,11 +706,11 @@ mod tests {
     fn link_previews_take_the_picture_from_the_domain_or_the_project() {
         assert_eq!(
             preview_image("", Preview::Site),
-            "https://meshview.github.io/og-instance.png"
+            "https://meshview.github.io/core/og-instance.png"
         );
         assert_eq!(
             preview_image("  ", Preview::Node),
-            "https://meshview.github.io/og-instance-node.png"
+            "https://meshview.github.io/core/og-instance-node.png"
         );
         assert_eq!(
             preview_image("mesh.example.org", Preview::Site),
