@@ -299,6 +299,14 @@ async fn a_node_or_packet_not_there_is_a_404() {
             .await
             .contains("Nodo no encontrado")
     );
+    // A node's page previews the node.
+    let page = text(get(format!("/node/{repeater}")).await).await;
+    let start = repeater[..8].to_lowercase();
+    assert!(page.contains(r#"<meta property="og:title" content="Monte Faro">"#));
+    assert!(page.contains(&format!(
+        r#"<meta property="og:description" content="{start} · Repetidor">"#
+    )));
+    assert!(page.contains("/og-instance-node.png"));
     assert!(
         text(get("/packet/123".into()).await)
             .await

@@ -16,6 +16,7 @@
 use super::api::lang;
 use super::api::site_config;
 use crate::config::Config;
+use crate::db::NodeDetail;
 use crate::meshcore;
 use crate::state::AppState;
 use anyhow::{Context as _, anyhow};
@@ -111,12 +112,22 @@ fn to_json(value: &tera::Value) -> String {
         .replace('\'', "\\u0027")
 }
 
+/// The pictures of link previews: the site's, on every page, and a node's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Preview {
+    Site,
+    Node,
+}
+
 /// Where link previews take a picture from: the server's own, at the
 /// configured domain (over HTTPS unless the domain names its scheme), or,
 /// without a domain, the same picture from the project's website, as previews
 /// need an absolute address.
-fn preview_image(domain: &str) -> String {
-    let (own, project) = ("og.png", "og-instance.png");
+fn preview_image(domain: &str, preview: Preview) -> String {
+    let (own, project) = match preview {
+        Preview::Site => ("og.png", "og-instance.png"),
+        Preview::Node => ("og-node.png", "og-instance-node.png"),
+    };
     let domain = domain.trim().trim_end_matches('/');
     if domain.is_empty() {
         format!("https://meshview.github.io/{project}")
@@ -185,7 +196,10 @@ fn tera(config: &Config, code: &str) -> anyhow::Result<Tera> {
     globals.insert("preview_site", site_name);
     globals.insert("preview_title", site_name);
     globals.insert("preview_description", config.site.message.trim());
-    globals.insert("preview_image", &preview_image(&config.site.domain));
+    globals.insert(
+        "preview_image",
+        &preview_image(&config.site.domain, Preview::Site),
+    );
     // The site's picture, wide; a node's, small beside its details.
     globals.insert("preview_small", &false);
     globals.insert("map_tiles", &map_tiles);
@@ -210,7 +224,105 @@ struct Rendered {
     node_not_found: Arc<str>,
     packet_not_found: Arc<str>,
     pages: HashMap<&'static str, Arc<str>>,
+    node: NodePage,
     not_found: Arc<str>,
+}
+
+/// Stand-ins for a node's preview, which the node page is rendered with once
+/// more to learn where the node's own goes. No site text can hold them.
+const TITLE_MARK: &str = "\u{1}preview-title\u{1}";
+const DESCRIPTION_MARK: &str = "\u{1}preview-description\u{1}";
+
+/// The names of the node types, as the pages show them, to be translated.
+const NODE_TYPES: [(&str, &str); 4] = [
+    ("chat", "Companion"),
+    ("repeater", "Repeater"),
+    ("room", "Room server"),
+    ("sensor", "Sensor"),
+];
+
+/// The node page in the pieces that go around one node's preview title and
+/// description, with the names of the node types in the page's language.
+struct NodePage {
+    around: [String; 3],
+    types: HashMap<&'static str, String>,
+}
+
+impl NodePage {
+    fn new(marked: &str, types: HashMap<&'static str, String>) -> anyhow::Result<Self> {
+        let (head, rest) = marked
+            .split_once(TITLE_MARK)
+            .context("the node page has no place for its preview title")?;
+        let (middle, tail) = rest
+            .split_once(DESCRIPTION_MARK)
+            .context("the node page has no place for its preview description")?;
+        anyhow::ensure!(
+            !tail.contains(TITLE_MARK) && !tail.contains(DESCRIPTION_MARK),
+            "the node page has more than one place for its preview"
+        );
+        Ok(Self {
+            around: [head.into(), middle.into(), tail.into()],
+            types,
+        })
+    }
+
+    /// The page, with this preview in it.
+    fn with(&self, title: &str, description: &str) -> String {
+        let [head, middle, tail] = &self.around;
+        [
+            head.as_str(),
+            &escape(title),
+            middle,
+            &escape(description),
+            tail,
+        ]
+        .concat()
+    }
+
+    /// What a link to a node shows: its name, and the start of its key with
+    /// its type and, an observer, its model and region, whichever it has told.
+    /// A node with no name yet is the start of its key, as everywhere else.
+    fn preview(&self, node: &NodeDetail) -> (String, String) {
+        let told = |field: &Option<String>| {
+            field
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        };
+        let key: String = meshcore::to_hex(&node.public_key).chars().take(8).collect();
+        let title = told(&node.name)
+            .or_else(|| told(&node.observer_name))
+            .unwrap_or_else(|| key.clone());
+        // A type of none tells nothing.
+        let node_type = node
+            .node_type
+            .and_then(|code| u8::try_from(code).ok())
+            .and_then(|code| self.types.get(meshcore::node_type_name(code)))
+            .cloned();
+        let description = [Some(key), node_type, told(&node.model), told(&node.region)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        (title, description)
+    }
+}
+
+/// Text made safe for an HTML attribute.
+fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            c => escaped.push(c),
+        }
+    }
+    escaped
 }
 
 /// The texts the pages' own scripts used to translate once loaded, those marked
@@ -316,6 +428,26 @@ fn render(config: &Config, code: &str) -> anyhow::Result<Rendered> {
             .with_context(|| format!("rendering {template}"))?;
         pages.insert(template, Arc::from(translate_marked(&html, &catalog)));
     }
+    let mut context = Context::new();
+    context.insert("preview_title", TITLE_MARK);
+    context.insert(
+        "preview_image",
+        &preview_image(&config.site.domain, Preview::Node),
+    );
+    context.insert("preview_small", &true);
+    context.insert("preview_description", DESCRIPTION_MARK);
+    context.insert("page", "node.html");
+    let marked = tera
+        .render("node.html", &context)
+        .map_err(|e| anyhow!("{e}"))
+        .context("rendering node.html for a node's preview")?;
+    let marked = translate_marked(&marked, &catalog);
+    let ui = &catalog["ui"];
+    let types = NODE_TYPES
+        .into_iter()
+        .map(|(code, name)| (code, ui[name].as_str().unwrap_or(name).to_string()))
+        .collect();
+    let node = NodePage::new(&marked, types)?;
     let error = |(message, text): &(&str, &str)| -> anyhow::Result<Arc<str>> {
         let mut context = Context::new();
         context.insert("error_message", message);
@@ -326,11 +458,12 @@ fn render(config: &Config, code: &str) -> anyhow::Result<Rendered> {
             .context("rendering error.html")?;
         Ok(Arc::from(html))
     };
-    let [page, node, packet] = &ERROR_MESSAGES;
+    let [page, no_node, packet] = &ERROR_MESSAGES;
     Ok(Rendered {
         pages,
+        node,
         not_found: error(page)?,
-        node_not_found: error(node)?,
+        node_not_found: error(no_node)?,
         packet_not_found: error(packet)?,
     })
 }
@@ -351,8 +484,8 @@ const ERROR_MESSAGES: [(&str, &str); 3] = [
 ];
 
 /// `/node/{key}` and `/radio/{key}`: a page of a node, `template`, or a 404
-/// when there is no such node. While the database cannot be asked, the page,
-/// which asks for itself.
+/// when there is no such node; the node page with the node's preview. While
+/// the database cannot be asked, the page, which asks for itself.
 async fn node_page(state: &AppState, pages: &Rendered, key: &str, template: &str) -> Response {
     let page = || Html(pages.pages[template].to_string()).into_response();
     let Some(key) = meshcore::from_hex(key).filter(|key| key.len() == meshcore::PUBLIC_KEY_SIZE)
@@ -363,6 +496,10 @@ async fn node_page(state: &AppState, pages: &Rendered, key: &str, template: &str
         return page();
     };
     match reader.node(&key).await {
+        Ok(Some(node)) if template == "node.html" => {
+            let (title, description) = pages.node.preview(&node);
+            Html(pages.node.with(&title, &description)).into_response()
+        }
         Ok(Some(_)) => page(),
         Ok(None) => not_found(&pages.node_not_found),
         Err(error) => {
@@ -568,17 +705,98 @@ mod tests {
     #[test]
     fn link_previews_take_the_picture_from_the_domain_or_the_project() {
         assert_eq!(
-            preview_image(""),
+            preview_image("", Preview::Site),
             "https://meshview.github.io/og-instance.png"
         );
         assert_eq!(
-            preview_image("mesh.example.org"),
+            preview_image("  ", Preview::Node),
+            "https://meshview.github.io/og-instance-node.png"
+        );
+        assert_eq!(
+            preview_image("mesh.example.org", Preview::Site),
             "https://mesh.example.org/static/og.png"
         );
         assert_eq!(
-            preview_image("http://mesh.example.org/"),
-            "http://mesh.example.org/static/og.png"
+            preview_image("http://mesh.example.org/", Preview::Node),
+            "http://mesh.example.org/static/og-node.png"
         );
+    }
+
+    fn node(name: Option<&str>, observer_name: Option<&str>) -> NodeDetail {
+        let mut public_key = vec![0xc1, 0x4f, 0x3c, 0xad];
+        public_key.resize(meshcore::PUBLIC_KEY_SIZE, 0);
+        NodeDetail {
+            public_key,
+            node_type: Some(2),
+            name: name.map(Into::into),
+            observer_name: observer_name.map(Into::into),
+            lat: None,
+            lon: None,
+            observer_lat: None,
+            observer_lon: None,
+            first_seen_us: 0,
+            last_advert_us: None,
+            is_observer: 1,
+            region: Some("VGO".into()),
+            model: Some("Heltec V3".into()),
+            firmware_version: None,
+            client_version: None,
+            freq_mhz: None,
+            bw_khz: None,
+            sf: None,
+            cr: None,
+            repeat: None,
+            last_status_us: None,
+            last_packet_us: None,
+            offline_us: None,
+        }
+    }
+
+    #[test]
+    fn a_node_previews_with_its_name_and_details() {
+        let rendered = render(&Config::default(), "es").unwrap();
+        let preview = |node: &NodeDetail| rendered.node.preview(node);
+        let (title, description) = preview(&node(Some("Pastoriza"), Some("Observador")));
+        assert_eq!(title, "Pastoriza");
+        assert_eq!(description, "c14f3cad · Repetidor · Heltec V3 · VGO");
+        assert_eq!(
+            preview(&node(Some(" "), Some(" Observador "))).0,
+            "Observador"
+        );
+        assert_eq!(preview(&node(None, None)).0, "c14f3cad");
+        let mut plain = node(None, None);
+        plain.node_type = Some(0);
+        plain.model = None;
+        plain.region = Some("".into());
+        assert_eq!(preview(&plain).1, "c14f3cad");
+    }
+
+    #[test]
+    fn the_node_page_takes_a_node_preview_in_place_of_the_site_one() {
+        let mut config = Config::default();
+        config.site.title = "Mesh Galicia".into();
+        config.site.message = "Live data".into();
+        let rendered = render(&config, "en").unwrap();
+        let plain = &rendered.pages["node.html"];
+        assert!(plain.contains(r#"<meta property="og:title" content="Mesh Galicia">"#));
+        assert!(plain.contains(r#"<meta property="og:description" content="Live data">"#));
+        let page = rendered
+            .node
+            .with("<Pastoriza> \"1\"", "c14f3cad · Repeater");
+        assert!(
+            page.contains(
+                r#"<meta property="og:title" content="&lt;Pastoriza&gt; &quot;1&quot;">"#
+            )
+        );
+        assert!(page.contains(r#"<meta property="og:description" content="c14f3cad · Repeater">"#));
+        assert!(page.contains(r#"<meta property="og:site_name" content="Mesh Galicia">"#));
+        assert!(plain.contains("/og-instance.png"));
+        assert!(page.contains("/og-instance-node.png"));
+        // The site's picture wide, a node's small beside its details.
+        assert!(plain.contains(r#"<meta name="twitter:card" content="summary_large_image">"#));
+        assert!(plain.contains(r#"<meta property="og:image:width" content="1200">"#));
+        assert!(page.contains(r#"<meta name="twitter:card" content="summary">"#));
+        assert!(page.contains(r#"<meta property="og:image:width" content="600">"#));
     }
 
     /// The strings `"…" | tr` translates in a template.

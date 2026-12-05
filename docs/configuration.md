@@ -123,7 +123,7 @@ once it is restarted.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `domain` | string | `""` | The address Meshview Core is reached at, such as `mesh.example.org` (HTTPS is assumed unless it starts with `http://`). Link previews take their picture from it, `/static/og.png`; without it, from the project's website. It does not configure binding or TLS. |
+| `domain` | string | `""` | The address Meshview Core is reached at, such as `mesh.example.org` (HTTPS is assumed unless it starts with `http://`). Link previews take their pictures from it, `/static/og.png` and, for a node, `/static/og-node.png`; without it, the same pictures from the project's website. It does not configure binding or TLS. |
 | `title` | string | `""` | Site title, in the browser title bar, headers and link previews. |
 | `message` | string | `""` | Tagline, shown in the footer and used as the page description, link previews included. |
 | `announcement` | string | `""` | Banner at the top of every page. Visitors can dismiss it; it shows again when the text changes. |
