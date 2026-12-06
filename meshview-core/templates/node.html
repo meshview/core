@@ -751,6 +751,10 @@ function statsSeries(stats) {
         set.rx.push(rate(rx, 100));
         set.errors.push(rate(errors, 3600));
     }
+    // The errors again at each sample, its hour's: drawn with the noise, at
+    // times of their own a tooltip would only find one or the other.
+    const errorsByHour = new Map(set.hours.map((start, i) => [start, set.errors[i]]));
+    set.sampleErrors = set.ts.map(ms => errorsByHour.get(Math.floor(ms / HOUR_MS) * HOUR_MS) ?? null);
     return set;
 }
 
@@ -814,13 +818,17 @@ function renderStats(key, set) {
         const noise = line(MeshI18n.t("Noise floor"), "rgba(255,138,82,1)", set.noise);
         delete noise.areaStyle;
         noise.smooth = false;
+        // An hour's rate holds until the first sample of the next.
+        const errors = line(MeshI18n.t("Receive errors per hour"), "rgba(79,155,255,1)", set.sampleErrors, 1);
+        errors.smooth = false;
+        errors.step = "end";
         option = {
             legend: {data: [MeshI18n.t("Noise floor"), MeshI18n.t("Receive errors per hour")], textStyle: axisLabel},
             yAxis: [
                 {type: "value", name: "dBm", scale: true, axisLabel},
                 {type: "value", name: MeshI18n.t("Errors / h"), axisLabel},
             ],
-            series: [noise, hourly(MeshI18n.t("Receive errors per hour"), "rgba(79,155,255,1)", set.errors, 1)],
+            series: [noise, errors],
         };
     }
     drawChart(document.getElementById(`chart_${key}`), {
