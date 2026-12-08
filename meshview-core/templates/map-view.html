@@ -208,6 +208,9 @@ a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--me
 .mesh-traffic-actions { display:flex; align-items:center; gap:8px; }
 #map-traffic-type { height:32px; max-width:200px; padding:0 8px; border:1px solid var(--mesh-border-strong); border-radius:var(--mesh-radius-sm); background:var(--mesh-surface); font-size:13px; }
 .mesh-traffic-list { flex:1; min-height:0; overflow:auto; }
+/* Its header stays over the list's top edge: the ring goes round the card. */
+.mesh-traffic-list:focus-visible { outline:0; }
+.mesh-traffic:has(> .mesh-traffic-list:focus-visible) { outline:2px solid var(--mesh-primary); outline-offset:2px; }
 .mesh-traffic-list:has(> .card-table.is-cards) { padding:12px; background:var(--mesh-surface-2); }
 .mesh-traffic-table { width:100%; min-width:760px; font-size:13px; }
 .mesh-traffic-table th { position:sticky; top:0; z-index:1; height:32px; padding:0 14px; background:var(--mesh-surface-2); border-bottom:1px solid var(--mesh-border); color:var(--mesh-muted); font-size:11.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; text-align:left; }

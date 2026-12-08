@@ -354,6 +354,15 @@ code,kbd,pre,samp { font-family:var(--mesh-mono); font-size:.92em; }
 hr { margin:1rem 0; border:0; border-top:1px solid var(--mesh-border); }
 [hidden] { display:none !important; }
 :focus-visible { outline:2px solid var(--mesh-primary); outline-offset:2px; }
+/* The ring goes inside where outside it would be cut off or covered: in boxes
+   that clip their content (the menu, map and graph controls, the node list),
+   on controls touching others in a group, and on scrolling regions, whose
+   edges are those of their card. */
+:is(.mesh-nav-items a,.mesh-more-button,.mesh-node-row,.leaflet-bar a,.leaflet-control-layers-toggle,.mesh-map-tools button,.graph-tools button,.map-legend-toggle,.graph-legend-toggle,.pill-toggle > button,.node-action-group > *,[role="region"][tabindex]):focus-visible { outline-offset:-2px; }
+/* A map's edges are often the page's, and its tiles cover what is drawn
+   inside it: its ring is a frame over them. */
+.leaflet-container:focus-visible { outline:0; }
+.leaflet-container:focus-visible::after { content:""; position:absolute; inset:0; z-index:1000; border:2px solid var(--mesh-primary); border-radius:inherit; pointer-events:none; }
 .visually-hidden { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; } }
 /* While the page loads (theme.js), nothing animates. */
