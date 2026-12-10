@@ -67,7 +67,7 @@ pub fn group_text(secret: &ChannelSecret, timestamp: u32, text: &str) -> Vec<u8>
     }
     let mut mac_key = [0u8; 32];
     mac_key[..secret.bytes().len()].copy_from_slice(secret.bytes());
-    let mut hmac = <Hmac<Sha256> as Mac>::new_from_slice(&mac_key).unwrap();
+    let mut hmac = <Hmac<Sha256> as KeyInit>::new_from_slice(&mac_key).unwrap();
     hmac.update(&plain);
     let mac = hmac.finalize().into_bytes();
 

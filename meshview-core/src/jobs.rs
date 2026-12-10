@@ -17,7 +17,7 @@ use crate::db::write::{self, Arg};
 use anyhow::{Context, Result, bail};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -65,11 +65,11 @@ impl TimeOfDay {
     /// In `now`'s time zone, with its daylight saving time: on the day a clock
     /// skips the hour, a time inside the gap is taken as the one after it, and on
     /// the day it repeats one, as the first of the two.
-    pub fn next_after(&self, now: &Zoned) -> Result<Zoned> {
-        let at = |date: Date| -> Result<Zoned> {
+    pub fn next_after(&self, now: &ZonedDateTime) -> Result<ZonedDateTime> {
+        let at = |date: Date| -> Result<ZonedDateTime> {
             Ok(date
                 .at(self.hour, self.minute, 0, 0)
-                .to_zoned(now.time_zone().clone())?)
+                .to_zoned_datetime(now.time_zone().clone())?)
         };
         let today = at(now.date())?;
         if today > *now {
@@ -175,7 +175,7 @@ pub async fn run(settings: Settings, pool: impl Into<Pool>, mut stopping: watch:
 
 /// Sleeps until the next time `at` comes round, in the local time zone.
 async fn wait_until(job: &str, at: TimeOfDay) {
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     let next = match at.next_after(&now) {
         Ok(next) => next,
         Err(e) => {
@@ -469,7 +469,7 @@ fn now_us() -> i64 {
 mod tests {
     use super::*;
 
-    fn madrid(text: &str) -> Zoned {
+    fn madrid(text: &str) -> ZonedDateTime {
         format!("{text}[Europe/Madrid]").parse().unwrap()
     }
 

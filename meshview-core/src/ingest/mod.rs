@@ -205,11 +205,14 @@ impl Tls {
             None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
         }
 
-        let builder =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .context("setting up TLS")?
-                .with_root_certificates(roots);
+        // ring, which rustls 0.23.48 deprecates for having no post-quantum key
+        // exchange; no broker asks for one yet, and aws-lc wants cmake.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let builder = ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .context("setting up TLS")?
+            .with_root_certificates(roots);
 
         let config = match (&self.client_cert, &self.client_key) {
             (Some(cert), Some(key)) => {

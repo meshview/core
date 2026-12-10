@@ -572,7 +572,8 @@ impl ChannelSecret {
         if !data.len().is_multiple_of(BLOCK) {
             return None;
         }
-        let mut hmac = <Hmac<Sha256> as Mac>::new_from_slice(&self.secret).expect("any key length");
+        let mut hmac =
+            <Hmac<Sha256> as KeyInit>::new_from_slice(&self.secret).expect("any key length");
         hmac.update(data);
         if hmac.finalize().into_bytes()[..MAC_SIZE] != *mac {
             return None;

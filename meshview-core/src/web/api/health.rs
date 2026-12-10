@@ -70,7 +70,7 @@ fn iso_utc(us: i64) -> String {
     let Ok(at) = Timestamp::from_microsecond(us) else {
         return us.to_string();
     };
-    let zoned = at.to_zoned(TimeZone::UTC);
+    let zoned = at.to_zoned_datetime(TimeZone::UTC);
     let micros = us.rem_euclid(1_000_000);
     let fraction = if micros == 0 {
         String::new()
