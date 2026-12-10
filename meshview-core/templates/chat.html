@@ -40,6 +40,8 @@ body:has(#chat-container) .mesh-footer { display:none; }
 .chat-nick { cursor:default; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13.5px; font-weight:600; text-align:right; }
 [data-theme="dark"] .chat-nick { filter:brightness(1.45) saturate(.8); }
 .chat-message { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+/* What a reaction answers, under it. */
+.replying-to { display:block; margin:4px 0 2px; padding:1px 10px; border-left:2px solid var(--mesh-border-strong); color:var(--mesh-muted); font-size:12.5px; white-space:normal; }
 .chat-meta { display:flex; align-items:center; gap:10px; font-size:12px; }
 /* The channel's tag, with the dot of its colour on the maps. */
 .chat-channel { display:inline-flex; align-items:center; gap:6px; max-width:150px; padding:1px 8px 1px 7px; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-xs); color:var(--mesh-muted); white-space:nowrap; }

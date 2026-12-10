@@ -95,6 +95,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function render(scrollToBottom = false, highlights = new Set()) {
         const visible = [...packets.values()].sort((a, b) => timeOf(a) - timeOf(b));
+        // The messages a reaction can answer, by channel and hash, each the
+        // newest of those before it: filled as they are shown, oldest first.
+        const reacted = new Map();
+        const answered = (reaction, channel) =>
+            reacted.get(`${channel}\n${reaction.hash ?? `open ${reaction.open_hash}`}`);
         const fragment = document.createDocumentFragment();
         if (packets.size) fragment.append(olderControl());
         let lastDay = '';
@@ -125,6 +130,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             const message = document.createElement('div'); message.className = 'chat-message';
             // Messages and names are untrusted text, never markup.
             message.textContent = packet.text ?? '';
+            // A reaction is its emoji, answering the message it names: that
+            // message if it is loaded, else only who sent it, if it says.
+            if (packet.reaction) {
+                message.textContent = packet.reaction.emoji;
+                const parent = answered(packet.reaction, packet.channel);
+                const to = parent ? `${senderName(parent)}: ${parent.reaction?.emoji ?? parent.text ?? ''}` : packet.reaction.to;
+                if (to) {
+                    const reply = document.createElement('span'); reply.className = 'replying-to';
+                    reply.append(`${MeshI18n.t("Replying to:")} ${to}`);
+                    message.append(reply);
+                }
+            }
             const meta = document.createElement('span'); meta.className = 'chat-meta';
             const tag = document.createElement('span'); tag.className = 'chat-channel';
             const tagName = document.createElement('span'); tagName.className = 'chat-channel-name';
@@ -132,6 +149,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             tag.append(tagName);
             if (packet.channel) tag.style.setProperty('--channel-color', colorOf(packet.channel));
             meta.append(tag); row.append(stamp, nick, message, meta); fragment.append(row);
+            if (packet.hash) reacted.set(`${packet.channel}\n${packet.hash}`, packet);
+            if (packet.open_hash) reacted.set(`${packet.channel}\nopen ${packet.open_hash}`, packet);
         }
         if (!visible.length) {
             const empty = document.createElement('p'); empty.className = 'chat-empty';

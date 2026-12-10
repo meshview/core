@@ -15,6 +15,7 @@ mod messages;
 mod nodes;
 pub(crate) mod packets;
 mod radio;
+mod reactions;
 pub(crate) mod site_config;
 mod stats;
 pub mod version;

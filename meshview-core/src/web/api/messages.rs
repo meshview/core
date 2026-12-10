@@ -5,6 +5,7 @@
 
 use super::error::{ApiError, ErrorBody};
 use super::params::Params;
+use super::reactions;
 use crate::db::MessageQuery;
 use crate::state::AppState;
 use axum::Json;
@@ -20,6 +21,12 @@ const MAX_LIMIT: i64 = 1000;
 /// hidden: their text, the name they were sent under, which is only what the
 /// text says before its colon and anybody with the channel's key can write, the
 /// time the sender's clock gave them, and when they were first heard.
+///
+/// Each comes with its `hash` and its `open_hash`, by which the reactions of
+/// MeshCore One and of meshcore-open name the message they answer. A
+/// reaction, which the apps send as a message, comes with what it is: its
+/// `emoji` and, for MeshCore One's, the sender of the message it answers,
+/// `to`, and that message's `hash`; for meshcore-open's, its `open_hash`.
 ///
 /// `search` is looked for, ignoring case in any alphabet, in the texts and in
 /// the names; one of three characters or more is found by an index, however
@@ -42,14 +49,26 @@ const MAX_LIMIT: i64 = 1000;
     responses(
         (status = 200, description = "The messages, latest first", body = Object, example = json!({
             "messages": [{
-                "id": "7AE8A8F3B6A25EE4",
-                "time_us": 1796143273717727_i64,
-                "sent_ts": 1796143272,
-                "channel": "#testes",
-                "sender": "GRH5 C4",
-                "text": "Teste",
+                "id": "FBCE4AA1E43F4DE4",
+                "time_us": 1796937759344721_i64,
+                "sent_ts": 1796937755,
+                "channel": "#galicia",
+                "sender": "Solo probando",
+                "text": "@[🇪🇸EA1IXE]💤\n0akn6w70",
+                "hash": "7qp1d1p8",
+                "open_hash": "6376",
+                "reaction": {"emoji": "💤", "to": "🇪🇸EA1IXE", "hash": "0akn6w70"},
+            }, {
+                "id": "7E1747440A843742",
+                "time_us": 1796937724692747_i64,
+                "sent_ts": 1796937717,
+                "channel": "#galicia",
+                "sender": "🇪🇸EA1IXE",
+                "text": "Boas noites",
+                "hash": "0akn6w70",
+                "open_hash": "c821",
             }],
-            "latest_time_us": 1796143273717727_i64,
+            "latest_time_us": 1796937759344721_i64,
             "next_before": null,
         })),
         (status = 400, description = "A parameter is not an integer", body = ErrorBody),
@@ -86,14 +105,24 @@ pub async fn messages(
     let messages: Vec<Value> = rows
         .iter()
         .map(|row| {
-            json!({
+            let mut message = json!({
                 "id": super::packets::packet_id(row.packet_id),
                 "time_us": row.time_us,
                 "sent_ts": row.sent_ts,
                 "channel": row.channel,
                 "sender": row.sender_name,
                 "text": row.text,
-            })
+            });
+            let sender = row.sender_name.as_deref();
+            let body = reactions::body(sender, &row.text);
+            if let Some(sent_ts) = row.sent_ts {
+                message["hash"] = json!(reactions::mc1_hash(&body, sent_ts));
+                message["open_hash"] = json!(reactions::open_hash(sent_ts, sender, &row.text));
+            }
+            if let Some(reaction) = reactions::parse(&body) {
+                message["reaction"] = reaction.to_json();
+            }
+            message
         })
         .collect();
     Ok(Json(json!({
