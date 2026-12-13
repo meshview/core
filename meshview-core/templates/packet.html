@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block leaflet %}{% include "leaflet.html" %}{% endblock %}
+{% block head %}<script src="/static/vendor/echarts-6.1.0/dist/echarts.min.js"></script>{% endblock %}
 {% block body_class %}mesh-data-page mesh-packet-page{% endblock %}
 
 {% block css %}
@@ -25,6 +26,31 @@
 .map-dot.is-observer { background:#245ea8; }
 .map-dot.is-hop { background:#8a8f98; }
 .map-dot.is-origin { width:18px; height:18px; background:#e33; }
+/* How the packet spread: from where it started, a branch where the paths
+   the observers heard it along part. */
+#tree-container { margin-top:14px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); overflow:hidden; }
+#tree-container[hidden] { display:none; }
+#tree-container h2 { padding:16px 20px 0; margin:0; color:var(--mesh-text); font-size:15px; }
+#tree-container .tree-help { margin:4px 20px 0; color:var(--mesh-muted); font-size:12.5px; }
+#hop-tree { width:100%; }
+#hop-tree[hidden], #hop-list[hidden] { display:none; }
+/* Narrow, the tree as a list that branches: a line down from each step to
+   the ones after it, and one across to each. */
+#hop-list { margin:0; padding:12px 20px 18px; list-style:none; font-size:13px; }
+#hop-list ul { margin:0; padding:0 0 0 6px; list-style:none; }
+#hop-list ul > li { position:relative; padding:4px 0 0 18px; }
+#hop-list ul > li::before { content:""; position:absolute; left:0; top:0; width:12px; height:17px; border-left:1px solid var(--mesh-border-strong); border-bottom:1px solid var(--mesh-border-strong); border-bottom-left-radius:6px; }
+#hop-list ul > li::after { content:""; position:absolute; left:0; top:17px; bottom:0; border-left:1px solid var(--mesh-border-strong); }
+#hop-list ul > li:last-child::after { display:none; }
+#hop-list .tree-step { display:flex; flex-wrap:wrap; align-items:center; gap:2px 0; }
+#hop-list .tree-step .hop { margin-right:4px; }
+#hop-list .tree-step .hop-arrow { margin:0 4px 0 0; }
+#hop-list .tree-origin { font-weight:650; }
+#hop-list .tree-count { margin-left:2px; padding:0 6px; border-radius:999px; background:var(--mesh-soft); color:var(--mesh-primary-dark); font-size:11.5px; font-weight:650; font-variant-numeric:tabular-nums; }
+#hop-list .tree-leaf::marker { content:none; }
+#hop-list .tree-observer { font-weight:600; }
+#hop-list .tree-observer::before { content:""; display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#245ea8; vertical-align:0; }
+#hop-list .tree-snr { color:var(--mesh-muted); font-variant-numeric:tabular-nums; }
 #seen-container { margin-top:14px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); overflow:hidden; }
 #seen-container[hidden] { display:none; }
 #seen-container h2 { padding:16px 20px; margin:0; color:var(--mesh-text); font-size:15px; }
@@ -71,6 +97,13 @@ a.hop:hover { border-color:var(--mesh-primary); color:var(--mesh-primary); }
     <div id="packet-card" class="packet-card" hidden></div>
 
     <div id="map"></div>
+
+    <section id="tree-container" hidden>
+        <h2><span class="ti ti-binary-tree-2" aria-hidden="true"></span> {{ "How it spread" | tr }}</h2>
+        <p class="tree-help">{{ "From where it started, a branch for each way the observers heard it along." | tr }}</p>
+        <div class="hop-tree-box"><div id="hop-tree"></div></div>
+        <ul id="hop-list" hidden></ul>
+    </section>
 
     <section id="seen-container" hidden>
         <h2><span class="ti ti-access-point" aria-hidden="true"></span> {{ "Seen By" | tr }} <span id="seen-count" class="seen-count"></span></h2>
@@ -263,6 +296,170 @@ function drawMap(pkt, direct) {
     map.fitBounds(points.map(p => [p.lat, p.lon]), {padding: [40, 40], maxZoom: 13});
 }
 
+// How a flooded packet spread: its paths as a tree, from where it started,
+// that parts where the paths do, each hop with how many observers heard it
+// through there, and the observers at the ends with the signal they heard
+// it with. Only a flood's path says where a packet came along.
+function hopLabel(hop) {
+    const nodes = hop.nodes || [];
+    if (nodes.length === 1) return nodeLabel(nodes[0]);
+    return nodes.length > 1 ? `${hop.hash} (${nodes.length})` : `${hop.hash} ?`;
+}
+
+// The chart's margins, the narrowest a column of hops may be, and how many
+// hops in a row that do not part are drawn as one.
+const TREE_LEFT = 70, TREE_COLUMN = 130, TREE_MIN_COLUMN = 100, TREE_RIGHT = 260, TREE_RUN = 3;
+
+function observerName(s) {
+    return s.observer.name || s.observer.public_key.slice(0, 8);
+}
+
+// The paths as a tree: from the origin, a branch where they part. A run of
+// hops that do not part, nobody heard it after any but the last, is one
+// step: its hops, and who it leads to.
+function spreadTree(pkt, origin) {
+    const root = {label: origin || MeshI18n.t("Origin"), kids: new Map(), leaves: [], count: 0};
+    for (const s of pkt.sightings) {
+        let at = root;
+        at.count++;
+        for (const hop of s.path) {
+            if (!at.kids.has(hop.hash)) at.kids.set(hop.hash, {hop, kids: new Map(), leaves: [], count: 0});
+            at = at.kids.get(hop.hash);
+            at.count++;
+        }
+        at.leaves.push(s);
+    }
+    const step = at => {
+        const run = [at];
+        while (at.hop && at.kids.size === 1 && !at.leaves.length) {
+            at = [...at.kids.values()][0];
+            run.push(at);
+        }
+        return {
+            label: at.label,
+            run: run[0].hop ? run.map(r => r.hop) : [],
+            count: at.count,
+            kids: [...at.kids.values()].sort((a, b) => b.count - a.count).map(step),
+            leaves: at.leaves,
+        };
+    };
+    return step(root);
+}
+
+// As a chart, where there is room for a column a hop: a run of three or more
+// as one node, which says how many and, in its tooltip, which.
+function treeData(step) {
+    const run = step.run;
+    const node = !run.length ? {name: step.label, count: step.count}
+        : run.length < TREE_RUN ? null
+        : {name: MeshI18n.t("{count} hops", {count: run.length}), run, count: step.count,
+           symbol: "roundRect", symbolSize: [18, 10]};
+    const children = [
+        ...step.kids.map(treeData),
+        ...step.leaves.map(s => ({
+            name: s.snr != null ? `${observerName(s)} · ${decimal(s.snr)} dB` : observerName(s),
+            sighting: s,
+            itemStyle: {color: "#245ea8", borderColor: "#245ea8"},
+        })),
+    ];
+    if (node) return {...node, children};
+    // A short run, a node a hop.
+    const hops = run.map(hop => ({name: hopLabel(hop), hop, count: step.count}));
+    hops.forEach((hop, i) => { hop.children = i < hops.length - 1 ? [hops[i + 1]] : children; });
+    return hops[0];
+}
+
+function treeLevels(node) {
+    return node.children?.length ? 1 + Math.max(...node.children.map(treeLevels)) : 0;
+}
+
+function treeTip(p) {
+    const d = p.data;
+    if (d.sighting) {
+        const s = d.sighting;
+        return meshTip({title: observerName(s), rows: [
+            ...(s.snr != null ? [["SNR", `${decimal(s.snr)} dB`]] : []),
+            ...(s.rssi != null ? [["RSSI", `${s.rssi} dBm`]] : []),
+            [MeshI18n.t("Hops"), String(s.hops)],
+        ]});
+    }
+    if (d.run) {
+        return meshTip({title: d.name, rows: [[MeshI18n.t("Observers"), String(d.count)]],
+            note: d.run.map(hopLabel).join(" → ")});
+    }
+    if (!d.hop) return meshTip({title: d.name, note: MeshI18n.t("Heard by {count} through here", {count: d.count})});
+    const nodes = d.hop.nodes || [];
+    const note = nodes.length > 1
+        ? `${MeshI18n.t("{count} candidates", {count: nodes.length})}: ${nodes.map(nodeLabel).join(", ")}`
+        : nodes.length ? null : MeshI18n.t("No node with this prefix has been heard");
+    return meshTip({title: d.name, aside: d.hop.hash, rows: [[MeshI18n.t("Observers"), String(d.count)]], note});
+}
+
+// Where the columns do not fit, a list that branches as the tree does, as
+// narrow as a phone: each step its hops in a row, which wrap, and how many
+// heard it through there.
+function treeList(step) {
+    const head = step.run.length
+        ? `${step.run.map(hopChip).join('<span class="hop-arrow">→</span>')}<span class="tree-count" title="${MeshI18n.h("Observers")}">${step.count}</span>`
+        : `<span class="tree-origin">${escapeHtml(step.label)}</span>`;
+    const items = [
+        ...step.kids.map(treeList),
+        ...step.leaves.map(s => `<li class="tree-leaf"><span class="tree-observer">${escapeHtml(observerName(s))}</span>${
+            s.snr != null ? ` <span class="tree-snr">${decimal(s.snr)} dB</span>` : ""}</li>`),
+    ];
+    return `<li><div class="tree-step">${head}</div>${items.length ? `<ul>${items.join("")}</ul>` : ""}</li>`;
+}
+
+let treeChart = null;
+
+function drawTree(pkt, origin) {
+    if (!pkt.sightings.length) return;
+    const tree = spreadTree(pkt, origin);
+    const data = treeData(tree);
+    const depth = treeLevels(data);
+    document.getElementById("tree-container").hidden = false;
+    const box = document.getElementById("hop-tree");
+    const list = document.getElementById("hop-list");
+    const draw = () => {
+        // The columns: the origin's, one a hop, and the observers' names.
+        const fits = (box.parentElement.clientWidth - TREE_LEFT - TREE_RIGHT) / depth >= TREE_MIN_COLUMN;
+        box.hidden = !fits;
+        list.hidden = fits;
+        if (!fits) {
+            treeChart?.dispose();
+            treeChart = null;
+            if (!list.innerHTML) list.innerHTML = treeList(tree);
+            return;
+        }
+        if (treeChart) return treeChart.resize();
+        box.style.height = `${Math.max(180, pkt.sightings.length * 30 + 40)}px`;
+        const column = Math.min(TREE_COLUMN, (box.clientWidth - TREE_LEFT - TREE_RIGHT) / depth);
+        treeChart = initMeshChart(box);
+        treeChart.setOption({
+            tooltip: {trigger: "item", formatter: treeTip},
+            series: [{
+                type: "tree",
+                data: [data],
+                orient: "LR",
+                top: 20, bottom: 20, left: TREE_LEFT, right: TREE_RIGHT,
+                initialTreeDepth: -1,
+                expandAndCollapse: false,
+                roam: false,
+                symbol: "circle",
+                symbolSize: 10,
+                itemStyle: {color: "#8a8f98", borderColor: "#8a8f98"},
+                lineStyle: {color: "#c3cfdf", width: 1.5, curveness: .5},
+                label: {position: "top", distance: 6, color: "#334155", fontSize: 12, fontWeight: 600,
+                    width: column - 16, overflow: "truncate"},
+                leaves: {label: {position: "right", verticalAlign: "middle", align: "left", distance: 8, fontWeight: 400,
+                    width: TREE_RIGHT - 50, overflow: "truncate"}},
+            }],
+        });
+    };
+    draw();
+    window.addEventListener("resize", draw);
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     const loading = document.getElementById("loading");
     const card = document.getElementById("packet-card");
@@ -369,6 +566,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("seen-container").hidden = false;
 
     drawMap(pkt, direct);
+    if (!direct && pkt.type !== "TRACE") {
+        const d = pkt.decoded || {};
+        const origin = pkt.type === "ADVERT" && d.verified ? d.node.name || d.node.public_key.slice(0, 8)
+            : d.sender || null;
+        drawTree(pkt, origin);
+    }
 });
 </script>
 {% endblock %}
