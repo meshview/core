@@ -314,3 +314,130 @@ async fn a_node_or_packet_not_there_is_a_404() {
     );
     sqlite::close_writer(pool).await;
 }
+
+/// A trace is every hop of it that was heard, by its tag: the route, with
+/// the nodes each hop may be, and the signal each heard it with.
+#[tokio::test]
+async fn a_trace_is_told_whole_by_any_of_its_hops() {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use common::mesh::{advert, flood, key, packet_message, topic};
+    use http_body_util::BodyExt;
+    use meshview_core::app::Role;
+    use meshview_core::config::Config;
+    use meshview_core::db::Reader;
+    use meshview_core::ingest::store::Store;
+    use meshview_core::meshcore::to_hex;
+    use meshview_core::state::{AppState, CHECK_DATABASE, Readiness};
+    use serde_json::Value;
+    use tower::ServiceExt;
+
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("core.db"))
+        .await
+        .unwrap();
+    let mut store = Store::new(pool.clone(), &Config::default()).await.unwrap();
+    let (observer, repeater) = (key(1), key(3));
+    let known = repeater.verifying_key().to_bytes()[..2].to_vec();
+    let mut feed = async |raw: &[u8]| {
+        store
+            .process(
+                &topic(&observer, "packets"),
+                &packet_message(&observer, raw, "5.0", "-100"),
+            )
+            .await
+            .unwrap();
+    };
+    feed(&flood(
+        4,
+        2,
+        &[],
+        &advert(&repeater, 1000, "Monte Faro", (42.2, -8.8)),
+    ))
+    .await;
+
+    // There and back through the repeater and a node nobody knows, with
+    // two-byte hashes: heard after one hop and after two, and another trace.
+    let trace = |tag: u8, snr: &[u8]| {
+        let mut raw = vec![(9 << 2) | 2, snr.len() as u8];
+        raw.extend_from_slice(snr);
+        raw.extend_from_slice(&[tag, 0, 0, 0, 0, 0, 0, 0, 1]);
+        for hop in [&known[..], &[0xbe, 0xef], &known[..]] {
+            raw.extend_from_slice(hop);
+        }
+        raw
+    };
+    feed(&trace(1, &[31])).await;
+    feed(&trace(1, &[31, (-6i8 * 4) as u8])).await;
+    feed(&trace(2, &[8])).await;
+
+    let state = AppState::new(
+        std::sync::Arc::new(Readiness::new([CHECK_DATABASE])),
+        Config::default(),
+    );
+    let _ = state.reader.set(Reader::new(pool.clone()));
+    let app = meshview_core::web::router(Role::Serve, state);
+    let get = async |uri: String| {
+        let response = app
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+    };
+
+    let (_, list) = get("/api/v1/packets".into()).await;
+    let id_of = |hops: usize, tag: &str| {
+        list["packets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| {
+                p["decoded"]["tag"] == tag && p["decoded"]["snr"].as_array().unwrap().len() == hops
+            })
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (status, trace) = get(format!("/api/v1/traces/{}", id_of(1, "00000001"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(trace["tag"], "00000001");
+    assert_eq!(trace["snr"], json!([7.75, -6.0]));
+    let route = trace["route"].as_array().unwrap();
+    assert_eq!(route.len(), 3);
+    assert_eq!(route[0]["hash"], to_hex(&known));
+    assert_eq!(route[0]["nodes"][0]["name"], "Monte Faro");
+    assert_eq!(route[1], json!({"hash": "beef", "nodes": []}));
+    let hops: Vec<_> = trace["packets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["hops"].clone())
+        .collect();
+    assert_eq!(hops, [json!(1), json!(2)]);
+    // The same from its other hop; the other trace is its own.
+    let (_, again) = get(format!("/api/v1/traces/{}", id_of(2, "00000001"))).await;
+    assert_eq!(again["packets"], trace["packets"]);
+    let (_, other) = get(format!("/api/v1/traces/{}", id_of(1, "00000002"))).await;
+    assert_eq!(other["snr"], json!([2.0]));
+
+    // A packet that is not a trace is no trace.
+    let advert = list["packets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["type"] == "ADVERT")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        get(format!("/api/v1/traces/{advert}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    sqlite::close_writer(pool).await;
+}

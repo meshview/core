@@ -150,7 +150,7 @@ function rowHtml(pkt) {
     <td class="c-heard" data-label="${MeshI18n.h("Heard")}"></td>
     <td class="c-snr" data-label="SNR"></td>
     <td class="c-hops" data-label="${MeshI18n.h("Hops")}"></td>
-    <td class="c-type">${typeTag(pkt.type)}</td>
+    <td class="c-type">${typeTag(pkt.type)}${traceLink(pkt)}</td>
 </tr>
 <tr class="payload-row">
     <td colspan="7" class="payload-cell">${escapeHtml(payload)}</td>

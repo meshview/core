@@ -60,7 +60,7 @@ Under `/api/v1`, by the groups the reference shows them in:
 |---|---|
 | Meta | `/config`, the site's configuration, as the pages read it; `/lang`, the pages' translations; and, outside the version, `/version` and `/health`. |
 | Nodes | `/nodes`, the list, filtered, sorted and paged, and `/nodes/facets`, what it can be filtered by; `/nodes/{key}`, one node; its `stats` (an observer's battery, noise, airtime and errors), `packet_counts`, `checks` (what its owner could fix), `coverage` (predicted, from its position), `neighbours` and `reach` (who hears it, and whom it hears, from the paths); and `/links`, every link of the mesh. |
-| Packets | `/packets`, the latest, by type, observer or sender, paged; `/packets/{id}`, one, with every sighting and its path; `/packets/count`. |
+| Packets | `/packets`, the latest, by type, observer or sender, paged; `/packets/{id}`, one, with every sighting and its path; `/packets/count`; `/traces/{id}`, a trace whole, every hop of it heard, from any of its packets. |
 | Messages | `/messages`, the group channels' messages, by channel and searched in their text and senders' names; `/messages/channels`. |
 | Stats | `/stats/summary`, `/stats/packets`, `/stats/messages`, `/stats/observers`, `/stats/paths`, `/stats/top`, and `/snapshots/daily`, the figures recorded each day, which outlive the data they come from. |
 

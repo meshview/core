@@ -56,11 +56,12 @@ fn templates_of<E: RustEmbed>() -> anyhow::Result<Vec<(String, String)>> {
 
 /// The pages, by template, and whether each is the dashboard: the map with
 /// the node explorer beside it.
-const PAGES: [(&str, bool); 11] = [
+const PAGES: [(&str, bool); 12] = [
     ("index.html", true),
     ("map.html", false),
     ("firehose.html", false),
     ("packet.html", false),
+    ("trace.html", false),
     ("nodelist.html", false),
     ("node.html", false),
     ("radio.html", false),
@@ -509,9 +510,10 @@ async fn node_page(state: &AppState, pages: &Rendered, key: &str, template: &str
     }
 }
 
-/// `/packet/{id}`: the packet page, or a 404 when there is no such packet.
-async fn packet_page(state: &AppState, pages: &Rendered, id: &str) -> Response {
-    let page = || Html(pages.pages["packet.html"].to_string()).into_response();
+/// `/packet/{id}`, and `/trace/{id}` for a trace's: the page, or a 404 when
+/// there is no such packet.
+async fn packet_page(state: &AppState, pages: &Rendered, id: &str, template: &str) -> Response {
+    let page = || Html(pages.pages[template].to_string()).into_response();
     let Some(id) = super::api::packets::parse_packet_id(id) else {
         return not_found(&pages.packet_not_found);
     };
@@ -648,17 +650,22 @@ pub fn router(config: &Config) -> anyhow::Result<Router<AppState>> {
             ),
         );
     }
-    let pages = Arc::clone(&localized);
-    router = router.route(
-        "/packet/{id}",
-        get(
-            move |AxumState(state): AxumState<AppState>,
-                  Path(id): Path<String>,
-                  headers: HeaderMap| async move {
-                packet_page(&state, pages.pick(&headers), &id).await
-            },
-        ),
-    );
+    for (route, template) in [
+        ("/packet/{id}", "packet.html"),
+        ("/trace/{id}", "trace.html"),
+    ] {
+        let pages = Arc::clone(&localized);
+        router = router.route(
+            route,
+            get(
+                move |AxumState(state): AxumState<AppState>,
+                      Path(id): Path<String>,
+                      headers: HeaderMap| async move {
+                    packet_page(&state, pages.pick(&headers), &id, template).await
+                },
+            ),
+        );
+    }
     let pages = Arc::clone(&localized);
     router = router.route(
         "/static/{*path}",

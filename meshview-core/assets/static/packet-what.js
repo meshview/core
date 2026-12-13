@@ -37,6 +37,17 @@ function shortKey(hex) {
     return hex ? hex.slice(0, 8) : "";
 }
 
+// The longest route a trace can follow, as long as a path can grow
+// (MAX_PATH_SIZE); a longer one is no route at all.
+const TRACE_MAX_HOPS = 64;
+
+// The way to a trace's route, drawn whole: an icon beside its type, as
+// Meshview has for a traceroute, when it is a route.
+function traceLink(pkt) {
+    if (!(pkt.decoded?.route?.length <= TRACE_MAX_HOPS)) return "";
+    return ` <a class="inline-link" href="/trace/${encodeURIComponent(pkt.id)}" title="${MeshI18n.h("View trace")}" aria-label="${MeshI18n.h("View trace")}"><span class="ti ti-route" aria-hidden="true"></span></a>`;
+}
+
 function what(pkt) {
     const d = pkt.decoded || {};
     switch (pkt.type) {

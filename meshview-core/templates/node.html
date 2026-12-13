@@ -431,7 +431,7 @@ function packetRowHtml(pkt) {
                     <a href="/packet/${encodeURIComponent(pkt.id)}">${escapeHtml(pkt.id)}</a>
                 </td>
                 <td class="c-what">${what(pkt)}</td>
-                <td class="c-type">${typeTag(pkt.type)}</td>
+                <td class="c-type">${typeTag(pkt.type)}${traceLink(pkt)}</td>
             </tr>
             <tr class="payload-row">
                 <td colspan="4" class="payload-cell">${escapeHtml(JSON.stringify(pkt.decoded ?? {}, null, 2))}</td>

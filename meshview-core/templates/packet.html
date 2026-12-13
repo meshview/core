@@ -289,7 +289,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         [MeshI18n.t("From Node"), said.from],
         [MeshI18n.t("To Node"), said.to],
         [MeshI18n.t("Channel"), said.channel],
-        [MeshI18n.t("Type"), typeTag(pkt.type)],
+        [MeshI18n.t("Type"), typeTag(pkt.type) + traceLink(pkt)],
         [MeshI18n.t("Payload"), `<pre>${escapeHtml(said.payload)}</pre>`, true],
     ];
     if (said.location) rows.push([MeshI18n.t("Location"), said.location]);

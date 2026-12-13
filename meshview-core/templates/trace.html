@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block body_class %}mesh-trace-page{% endblock %}
+
+{% block head %}
+<script src="/static/vendor/echarts-6.1.0/dist/echarts.min.js"></script>
+{% endblock %}
+
+{% block css %}
+<style>
+/* The route fills the page between the header and the footer, as the mesh
+   graphs do, with floating cards over it: what it is top left, the way to the
+   live packets top right, the legend bottom left. */
+body.mesh-trace-page { height:100dvh; overflow:hidden; }
+.mesh-trace-page .mesh-content { position:relative; flex:1 1 auto; min-height:0; max-width:none; padding:0; }
+.trace-stage { position:absolute; inset:0; overflow:hidden; background:var(--mesh-surface-2); }
+#trace-graph { position:absolute; inset:0; }
+.trace-float { position:absolute; z-index:5; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); color:var(--mesh-text); }
+
+#trace-meta { top:16px; left:16px; max-width:calc(100% - 96px); padding:12px 16px; font-size:13px; }
+#trace-meta h1 { margin:0; font-size:15px; font-weight:650; }
+#trace-title { font-weight:600; font-variant-numeric:tabular-nums; }
+#trace-error { margin-top:4px; color:#b23d2f; }
+#trace-error:empty { display:none; }
+[data-theme="dark"] #trace-error { color:#ffb4a6; }
+.trace-reached { margin:4px 0 0; color:var(--mesh-nav-text); font-size:12.5px; }
+.trace-reached:empty { display:none; }
+.trace-help { margin:4px 0 0; color:var(--mesh-muted); font-size:12px; }
+@media(hover:none) { .trace-help { display:none; } }
+
+a.mesh-button.trace-live { position:absolute; z-index:5; top:16px; right:16px; box-shadow:var(--mesh-shadow-card); }
+
+#trace-legend { left:16px; bottom:16px; display:grid; gap:7px; padding:12px 14px; font-size:12px; color:var(--mesh-nav-text); pointer-events:none; }
+.trace-legend-row { display:grid; grid-template-columns:28px auto; align-items:center; gap:10px; }
+.trace-legend-line { height:0; border-top:3px solid var(--line-color); }
+.trace-legend-line.is-pending { border-top-width:2px; border-top-style:dashed; opacity:.7; }
+
+/* Phones: the route under the header, the footer below it. */
+@media(max-width:700px) {
+    body.mesh-trace-page { height:auto; overflow:visible; }
+    .mesh-trace-page .mesh-content { flex:none; height:calc(100dvh - 52px); min-height:420px; }
+    #trace-meta { top:10px; left:10px; max-width:calc(100% - 72px); }
+    a.mesh-button.trace-live { top:10px; right:10px; }
+    #trace-legend { left:10px; bottom:10px; font-size:11px; }
+}
+</style>
+{% endblock %}
+
+{% block body %}
+<section class="trace-stage" aria-labelledby="trace-heading">
+    <div id="trace-graph"></div>
+
+    <div id="trace-meta" class="trace-float">
+        <h1 id="trace-heading">{{ "Trace" | tr }} <a id="trace-title" href="#"></a></h1>
+        <div id="trace-error" role="status"></div>
+        <p id="trace-reached" class="trace-reached"></p>
+        <p class="trace-help">{{ "Drag nodes to rearrange · Scroll to zoom" | tr }}</p>
+    </div>
+
+    <a class="mesh-button is-icon-mobile trace-live" href="/firehose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8l4 -16l3 8h4"/></svg><span class="mesh-button-label">{{ "Live packets" | tr }}</span><span class="mesh-go" aria-hidden="true">↗</span></a>
+
+    <div id="trace-legend" class="trace-float" aria-label="{{ "Trace legend" | tr }}">
+        <div class="trace-legend-row">
+            <span class="trace-legend-line" style="--line-color: #34c759"></span>
+            <span>{{ "Heard, with the signal it came with" | tr }}</span>
+        </div>
+        <div class="trace-legend-row">
+            <span class="trace-legend-line is-pending" style="--line-color: #7c858f"></span>
+            <span>{{ "Not heard" | tr }}</span>
+        </div>
+    </div>
+</section>
+
+<script>
+const HEARD = "#34c759";
+const PENDING = "#7c858f";
+const ORIGIN = "origin";
+const chart = initMeshChart(document.getElementById("trace-graph"));
+
+function snrText(snr) {
+    return `${snr.toLocaleString(MeshI18n.language, {maximumFractionDigits: 2})} dB`;
+}
+
+// A hop by what its prefix may stand for: the node when it is known for sure,
+// otherwise the prefix, and how many it may be.
+function hopName(hop) {
+    if (hop.nodes.length === 1) return hop.nodes[0].name || hop.nodes[0].public_key.slice(0, 8);
+    return hop.hash;
+}
+
+function hopTip(hop) {
+    const nodes = hop.nodes;
+    if (nodes.length === 1) {
+        return meshTip({title: hopName(hop), aside: hop.hash, rows: [[MeshI18n.t("Public key"), nodes[0].public_key.slice(0, 16) + "…"]]});
+    }
+    if (nodes.length > 1) {
+        return meshTip({title: hop.hash, note: MeshI18n.t("{count} candidates", {count: nodes.length})
+            + ": " + nodes.map(node => node.name || node.public_key.slice(0, 8)).join(", ")});
+    }
+    return meshTip({title: hop.hash, note: MeshI18n.t("No node with this prefix has been heard")});
+}
+
+async function loadTrace() {
+    const id = decodeURIComponent(location.pathname.split("/").pop());
+    const title = document.getElementById("trace-title");
+    title.textContent = id;
+    title.href = `/packet/${encodeURIComponent(id)}`;
+
+    const res = await fetch(`/api/v1/traces/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+        document.getElementById("trace-error").textContent = MeshI18n.t("Trace not found.");
+        return;
+    }
+    const trace = await res.json();
+    const route = trace.route;
+    document.getElementById("trace-reached").textContent = MeshI18n.t("{heard} of {hops} hops heard", {heard: trace.snr.length, hops: route.length});
+
+    // Who sent it is not known, only that it was the one the first hop heard.
+    const hops = new Map([[ORIGIN, null]]);
+    for (const hop of route) hops.set(hop.hash, hop);
+    const steps = [ORIGIN, ...route.map(hop => hop.hash)];
+    const furthest = trace.snr.length ? steps[trace.snr.length] : ORIGIN;
+
+    // Each step of the route, the one into each hop: heard, with the signal
+    // that hop heard it with, or still to go. A step gone twice the same way
+    // is drawn once.
+    const edges = [];
+    for (let i = 1; i < steps.length; i++) {
+        const source = steps[i - 1], target = steps[i];
+        if (source === target || edges.some(e => e.source === source && e.target === target)) continue;
+        const snr = trace.snr[i - 1];
+        const heard = snr != null;
+        const edge = {source, target, snr, lineStyle: heard
+            ? {color: HEARD, width: 3}
+            : {color: PENDING, width: 2, opacity: .7, type: "dashed"}};
+        if (heard) {
+            edge.label = {show: true, formatter: snrText(snr), color: HEARD,
+                fontSize: 11, fontWeight: 600, textBorderColor: "#ffffff", textBorderWidth: 3};
+        }
+        edges.push(edge);
+    }
+    // There and back along the same step: the two lines bow apart.
+    for (const edge of edges) {
+        if (edges.some(e => e.source === edge.target && e.target === edge.source)) {
+            edge.lineStyle.curveness = 0.2;
+        }
+    }
+
+    const name = key => key === ORIGIN ? MeshI18n.t("Origin") : hopName(hops.get(key));
+    const data = [...hops.keys()].map(key => ({
+        id: key,
+        name: name(key),
+        symbolSize: key === ORIGIN || key === furthest ? 44 : 36,
+        itemStyle: {color: key === ORIGIN ? "#245ea8" : key === furthest ? "#b88a2a" : "#3f454d"},
+        label: {show: true, color: "#334155", position: "bottom",
+            textBorderColor: "#ffffff", textBorderWidth: 3, fontWeight: "bold"},
+    }));
+
+    chart.setOption({
+        backgroundColor: "transparent",
+        tooltip: {
+            trigger: "item",
+            formatter: p => p.dataType === "edge"
+                ? meshTip({title: [name(p.data.source), ...(p.data.snr != null ? [snrText(p.data.snr)] : []), name(p.data.target)].join(" → ")})
+                : p.data.id === ORIGIN
+                    ? meshTip({title: MeshI18n.t("Origin"), note: MeshI18n.t("A trace does not say who sent it.")})
+                    : hopTip(hops.get(p.data.id)),
+        },
+        series: [{
+            type: "graph",
+            layout: "force",
+            roam: true,
+            zoom: 1.2,
+            draggable: true,
+            // Long enough for a signal over each line.
+            force: {repulsion: 200, edgeLength: 130},
+            data,
+            edges,
+            lineStyle: {opacity: .8, curveness: .1},
+            edgeSymbol: ["none", "arrow"],
+            edgeSymbolSize: 10,
+        }],
+    });
+}
+
+loadTrace().catch(error => {
+    console.error("Failed to load the trace:", error);
+    document.getElementById("trace-error").textContent = MeshI18n.t("Could not load the trace. Reload to try again.");
+});
+window.addEventListener("resize", () => chart.resize());
+</script>
+{% endblock %}

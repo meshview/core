@@ -617,8 +617,11 @@ hr { margin:1rem 0; border:0; border-top:1px solid var(--mesh-border); }
 .card-table.is-cards .c-id .packet-toggle { order:2; margin:0 -6px 0 0; }
 .card-table.is-cards .packet-toggle .ti { transform:rotate(90deg); }
 .card-table.is-cards .packet-toggle[aria-expanded="true"] .ti { transform:rotate(-90deg); }
-/* The port's tag and the icons after it stay on one line. */
+/* The port's tag and the icons after it stay on one line; a packet type's
+   too, a trace's with the way to its route. */
 .card-table.is-cards .c-port { display:flex; align-items:center; gap:2px; min-width:0; white-space:nowrap; }
+.packet-table .c-type { white-space:nowrap; }
+.card-table.is-cards .c-type { display:flex; align-items:center; gap:2px; min-width:0; }
 /* An open packet takes the whole row, and its payload joins the card from below. */
 .card-table.is-cards tr.payload-row { display:none; grid-column:1 / -1; padding:0; overflow:hidden; }
 .packet-table.card-table.is-cards tr.expanded + .payload-row { display:block; }

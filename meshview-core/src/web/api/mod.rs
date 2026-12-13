@@ -18,6 +18,7 @@ mod radio;
 mod reactions;
 pub(crate) mod site_config;
 mod stats;
+mod traces;
 pub mod version;
 
 use crate::db::Reader;
@@ -33,6 +34,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(lang::lang))
         .routes(routes!(packets::packets))
         .routes(routes!(packets::packet))
+        .routes(routes!(traces::trace))
         .routes(routes!(nodes::nodes))
         .routes(routes!(nodes::facets))
         .routes(routes!(nodes::node))

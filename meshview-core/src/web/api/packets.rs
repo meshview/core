@@ -347,7 +347,7 @@ fn asked_types(bits: u8) -> Vec<&'static str> {
 }
 
 /// A node, as an answer names it.
-fn node(node: &NodeRow) -> Value {
+pub(crate) fn node(node: &NodeRow) -> Value {
     json!({
         "public_key": to_hex(&node.public_key),
         "name": node.name,
