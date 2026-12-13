@@ -363,6 +363,9 @@ hr { margin:1rem 0; border:0; border-top:1px solid var(--mesh-border); }
    inside it: its ring is a frame over them. */
 .leaflet-container:focus-visible { outline:0; }
 .leaflet-container:focus-visible::after { content:""; position:absolute; inset:0; z-index:1000; border:2px solid var(--mesh-primary); border-radius:inherit; pointer-events:none; }
+/* Leaflet focuses a map itself when it is clicked, which browsers take for
+   keyboard focus: no frame then until a key is pressed (base.html). */
+.leaflet-container[data-pointer-focus]:focus-visible::after { content:none; }
 .visually-hidden { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; } }
 /* While the page loads (theme.js), nothing animates. */

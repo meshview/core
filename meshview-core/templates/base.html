@@ -210,6 +210,17 @@ function meshDialog(dialog, opener) {
 }
 meshDialog(document.getElementById("mesh-about"), document.getElementById("site-version"));
 
+// Leaflet focuses a map from script on a click, which browsers show as
+// keyboard focus: the map is marked so that its frame waits for a key.
+document.addEventListener("pointerdown", event => {
+    const map = event.target.closest?.(".leaflet-container");
+    if (map) map.dataset.pointerFocus = "";
+}, true);
+document.addEventListener("keydown", () => {
+    document.querySelectorAll(".leaflet-container[data-pointer-focus]")
+        .forEach(map => delete map.dataset.pointerFocus);
+}, true);
+
 // Preferences: theme, map theme, colour and style apply at once; a language reloads the page in it.
 (() => {
     const dialog = document.getElementById("mesh-prefs");
