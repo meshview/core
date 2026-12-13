@@ -382,8 +382,9 @@ document.addEventListener("DOMContentLoaded", async function() {
         if (roleFilter.value) params.set("type", roleFilter.value);
         const term = searchBox.value.trim();
         if (term) params.set("search", term.slice(0, 100));
-        // The API takes up to 500 ids in one request.
-        if (showOnlyFavorites) params.set("keys", [...favoritesSet].slice(0, 500).join(","));
+        // The API takes up to 100 keys in one request, as many as fit in an
+        // address a proxy in front lets through.
+        if (showOnlyFavorites) params.set("keys", [...favoritesSet].slice(0, 100).join(","));
         params.set("sort", `${sortAsc ? "" : "-"}${sortColumn}`);
         return params;
     }

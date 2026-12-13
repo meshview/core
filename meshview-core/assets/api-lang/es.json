@@ -136,7 +136,7 @@
   "Only nodes heard of in the last this many days.": "Solo los nodos oídos en este número de últimos días.",
   "Only nodes of this type: `chat`, `repeater`, `room`, `sensor` or `none`.": "Solo los nodos de este tipo: `chat`, `repeater`, `room`, `sensor` o `none`.",
   "Only nodes whose name has this in it, in any case, or whose public key starts with it, in hexadecimal.": "Solo los nodos cuyo nombre contiene esto, en mayúsculas o minúsculas, o cuya clave pública empieza por ello, en hexadecimal.",
-  "Only these nodes, by public key in hexadecimal, separated by commas; up to 500.": "Solo estos nodos, por clave pública en hexadecimal, separadas por comas; hasta 500.",
+  "Only these nodes, by public key in hexadecimal, separated by commas; up to 100.": "Solo estos nodos, por clave pública en hexadecimal, separadas por comas; hasta 100.",
   "The counts, by type": "Las cuentas, por tipo",
   "The nodes": "Los nodos",
   "The nodes of the mesh": "Los nodos de la malla",

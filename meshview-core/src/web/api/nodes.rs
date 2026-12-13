@@ -16,7 +16,10 @@ use utoipa::ToSchema;
 
 const DEFAULT_LIMIT: i64 = 50;
 const MAX_LIMIT: i64 = 5000;
-const MAX_KEYS: usize = 500;
+/// The most keys in one request: 65 bytes each in the address, a hundred
+/// fit in the 8 KiB a request line may take behind nginx as it comes; more
+/// and a proxy in front closes the connection.
+const MAX_KEYS: usize = 100;
 const MICROS_PER_DAY: i64 = 86_400 * 1_000_000;
 
 /// A node type's code, from its name.
@@ -94,7 +97,7 @@ fn listed(row: &NodeListRow) -> Value {
         ("days_active" = Option<i64>, Query, description = "Only nodes heard of in the last this many days."),
         ("type" = Option<String>, Query, description = "Only nodes of this type: `chat`, `repeater`, `room`, `sensor` or `none`."),
         ("search" = Option<String>, Query, description = "Only nodes whose name has this in it, in any case, or whose public key starts with it, in hexadecimal."),
-        ("keys" = Option<String>, Query, description = "Only these nodes, by public key in hexadecimal, separated by commas; up to 500."),
+        ("keys" = Option<String>, Query, description = "Only these nodes, by public key in hexadecimal, separated by commas; up to 100."),
         ("sort" = Option<String>, Query, description = "The order: `name`, `type`, `lat`, `lon`, `is_observer`, `last_seen_us` or `public_key`, with a `-` before it for the other way. Default `name`."),
         ("limit" = Option<i64>, Query, description = "Up to this many, 1 to 5000. Default 50."),
         ("offset" = Option<i64>, Query, description = "After skipping this many."),
@@ -125,7 +128,7 @@ pub async fn nodes(State(state): State<AppState>, params: Params) -> Result<Json
                 .collect();
             let keys = keys.ok_or_else(|| ApiError::bad_request("keys must be in hexadecimal"))?;
             if keys.len() > MAX_KEYS {
-                return Err(ApiError::bad_request("Up to 500 keys at a time"));
+                return Err(ApiError::bad_request("Up to 100 keys at a time"));
             }
             Some(keys)
         }

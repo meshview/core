@@ -176,17 +176,21 @@ try {
     if ([...period.options].some(option => option.value === saved)) period.value = saved;
 } catch (_) { /* storage unavailable */ }
 
+// A hundred keys a request, the most the API takes: as many as fit in an
+// address a proxy in front lets through. The requests go together.
+const KEYS_PER_REQUEST = 100;
 async function fetchNodes(keys) {
-    const found = [];
-    for (let i = 0; i < keys.length; i += 500) {
+    const batches = [];
+    for (let i = 0; i < keys.length; i += KEYS_PER_REQUEST) batches.push(keys.slice(i, i + KEYS_PER_REQUEST));
+    const lists = await Promise.all(batches.map(async batch => {
         const url = new URL("/api/v1/nodes", location.origin);
-        url.searchParams.set("keys", keys.slice(i, i + 500).join(","));
-        url.searchParams.set("limit", "500");
+        url.searchParams.set("keys", batch.join(","));
+        url.searchParams.set("limit", String(KEYS_PER_REQUEST));
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        found.push(...((await res.json()).nodes || []));
-    }
-    return found;
+        return (await res.json()).nodes || [];
+    }));
+    return lists.flat();
 }
 
 let loading = 0;
