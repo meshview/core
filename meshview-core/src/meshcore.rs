@@ -499,10 +499,31 @@ fn advert_data(data: &[u8]) -> Option<AdvertData> {
 }
 
 /// Text as the firmware reads it: up to the first zero byte, and here, with
-/// what is not UTF-8 replaced.
+/// what is not UTF-8 replaced. A character cut in half at the end is dropped:
+/// firmware before 1.17 cut long advert names by bytes, and newer firmware
+/// sends the same name without the half character.
 fn c_string(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..end]).into_owned()
+    let text = &bytes[..end];
+    String::from_utf8_lossy(&text[..text.len() - cut_tail(text)]).into_owned()
+}
+
+/// How many bytes at the end are the start of a character with the rest
+/// missing.
+fn cut_tail(text: &[u8]) -> usize {
+    for back in 1..=text.len().min(3) {
+        let byte = text[text.len() - back];
+        if byte & 0xC0 != 0x80 {
+            let needed = match byte {
+                0xC0..=0xDF => 2,
+                0xE0..=0xEF => 3,
+                0xF0..=0xF7 => 4,
+                _ => return 0,
+            };
+            return if needed > back { back } else { 0 };
+        }
+    }
+    0
 }
 
 /// A group channel's secret, as the firmware keeps it.
@@ -661,6 +682,21 @@ mod tests {
     // Heard on Mesh Galicia's broker on 2026-12-01: a flood with a 2-byte
     // path of one hop, and the hash its observer computed.
     const FLOOD: &str = "0241C14F3CADC63938AA2BF74CD3976B6DE3BC9D";
+
+    #[test]
+    fn a_character_cut_at_the_end_is_dropped() {
+        // An advert name of firmware 1.16, cut at 23 bytes in the middle of
+        // "\u{1F4E1}" (F0 9F 93 A1).
+        assert_eq!(
+            c_string(b"CO_SANTIAGO_LUX_OBSR\xF0\x9F\x93"),
+            "CO_SANTIAGO_LUX_OBSR"
+        );
+        assert_eq!(c_string(b"ab\xF0\x9F\x93\xA1\0junk"), "ab\u{1F4E1}");
+        // Bad bytes elsewhere are still shown as such.
+        assert_eq!(c_string(b"a\xFFb\xF0\x9F"), "a\u{FFFD}b");
+        assert_eq!(c_string(b"a\x93\x93"), "a\u{FFFD}\u{FFFD}");
+        assert_eq!(c_string(b"\xC3\xA9"), "\u{e9}");
+    }
 
     #[test]
     fn a_packet_is_split_as_the_firmware_splits_it() {
