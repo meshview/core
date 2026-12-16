@@ -66,7 +66,7 @@ a.hop:hover { border-color:var(--mesh-primary); color:var(--mesh-primary); }
 .hop.is-ambiguous { border-style:dotted; }
 .hop-arrow { color:var(--mesh-muted); margin-right:6px; }
 .seen-table.is-cards { padding:12px; }
-.mesh-data-page .seen-table.card-table.is-cards tr.seen-row { grid-template-columns:auto auto auto minmax(0,1fr); grid-template-areas:"obs obs obs time" "rssi snr hops ." "path path path path"; }
+.mesh-data-page .seen-table.card-table.is-cards tr.seen-row { grid-template-columns:auto auto auto minmax(0,1fr); grid-template-areas:"obs obs obs time" "path path path path" "rssi snr hops ."; }
 .mesh-data-page .seen-table.card-table.is-cards tbody tr.hop-group { grid-column:1 / -1; display:block; padding:6px 2px 0; border:0; background:none; }
 .mesh-data-page .seen-table.card-table.is-cards tbody tr.hop-group td { padding:0!important; border:0!important; background:none!important; }
 .seen-table tr.hop-group td { background:var(--mesh-soft); font-weight:700; color:var(--mesh-primary-dark); border-top:1px solid var(--mesh-border); padding:8px 12px; }
@@ -111,10 +111,10 @@ a.hop:hover { border-color:var(--mesh-primary); color:var(--mesh-primary); }
             <thead>
                 <tr>
                     <th>{{ "Observer" | tr }}</th>
+                    <th>{{ "Path" | tr }}</th>
                     <th class="is-number">RSSI</th>
                     <th class="is-number">SNR</th>
                     <th class="is-number">{{ "Hops" | tr }}</th>
-                    <th>{{ "Path" | tr }}</th>
                     <th>{{ "Time" | tr }}</th>
                 </tr>
             </thead>
@@ -540,7 +540,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         groups.get(band).push(s);
     }
     body.innerHTML = [...groups.keys()].sort((a, b) => a - b).map(band => {
-        const sightings = groups.get(band).sort((a, b) => a.hops - b.hops || a.rx_time_us - b.rx_time_us);
+        // Those that came the same way next to each other.
+        const route = s => s.path.map(hop => hop.hash).join(",");
+        const sightings = groups.get(band).sort((a, b) => a.hops - b.hops
+            || route(a).localeCompare(route(b)) || a.rx_time_us - b.rx_time_us);
         const rows = sightings.map(s => {
             const hops = direct && s.hops > 0 ? `→\u00a0${s.hops}` : String(s.hops);
             const path = pkt.type === "TRACE"
@@ -551,10 +554,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             return `
             <tr class="seen-row">
                 <td class="c-observer">${escapeHtml(s.observer.name || s.observer.public_key.slice(0, 8))}</td>
+                <td class="c-path">${path}</td>
                 <td class="c-rssi" data-label="RSSI">${s.rssi != null ? `${s.rssi}\u00a0dBm` : "—"}</td>
                 <td class="c-snr" data-label="SNR">${s.snr != null ? `${decimal(s.snr)}\u00a0dB` : "—"}</td>
                 <td class="c-hops" data-label="${MeshI18n.h("Hops")}">${hops}</td>
-                <td class="c-path">${path}</td>
                 <td class="c-time">${formatTime(s.rx_time_us)}</td>
             </tr>`;
         }).join("");
