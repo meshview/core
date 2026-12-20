@@ -48,7 +48,6 @@ CREATE TABLE packet_seen (
 	score INTEGER,
 	PRIMARY KEY (packet_id, observer_id, rx_time_us)
 );
-CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id);
 CREATE INDEX idx_packet_seen_observer_id_rx_time_us ON packet_seen (observer_id, rx_time_us);
 
 CREATE TABLE link_hour (

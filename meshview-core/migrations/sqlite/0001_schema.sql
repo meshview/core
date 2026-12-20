@@ -59,7 +59,8 @@ CREATE INDEX idx_node_advert_packet_id ON node (advert_packet_id);
 -- than once, along different paths. `path` is as it came, the hops' prefixes
 -- one after another, `path_hash_size` bytes each; which nodes they stand for is
 -- worked out when it is shown, never stored. The signal is the observer's
--- word, when it gives it.
+-- word, when it gives it. A packet's sightings are found by the start of the
+-- primary key, with no index of their own.
 CREATE TABLE packet_seen (
 	packet_id BIGINT NOT NULL,
 	observer_id INTEGER NOT NULL,
@@ -73,7 +74,6 @@ CREATE TABLE packet_seen (
 	FOREIGN KEY (packet_id) REFERENCES packet (id),
 	FOREIGN KEY (observer_id) REFERENCES node (id)
 );
-CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id);
 CREATE INDEX idx_packet_seen_observer_id_rx_time_us ON packet_seen (observer_id, rx_time_us);
 
 -- The links between nodes that paths show: two hops one after the other in a
