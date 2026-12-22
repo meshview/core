@@ -1,5 +1,7 @@
 Real-time data from a MeshCore mesh network: its nodes, the packets they send and the paths those packets take, as its observers hear them.
 
+> Whoever uses these data, in an application, a map, a study or anywhere else, should credit {site} as their source.
+
 ## Conventions
 
 - Everything is read-only and answered as JSON, errors too: `{"error": "..."}`, with 400 for a parameter that is not valid, 404 for something that is not there, 500 for a failure on the server's side and 503 while the database is not ready.

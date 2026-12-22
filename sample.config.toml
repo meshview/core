@@ -44,6 +44,13 @@ graphs = true
 stats = true
 top = true
 api = true
+# Who runs this site, for those who use its data: shown at the head of the API
+# reference, which asks them to credit the site as its source. Each optional;
+# nothing shown when all are empty. The web address is http:// or https://: a
+# page, a chat group, a profile.
+contact_name = ""
+contact_email = ""
+contact_url = ""
 
 # Map boundaries (used for the map view): the whole world unless set.
 map_top_left_lat = 75.0

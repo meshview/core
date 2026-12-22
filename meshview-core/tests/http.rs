@@ -152,3 +152,37 @@ async fn the_reference_is_in_the_visitors_language() {
     let config = json(get(&app, "/api/v1/config").await).await;
     assert_eq!(config["site"]["language"], "en");
 }
+
+#[tokio::test]
+async fn the_reference_names_the_site_to_credit_and_who_runs_it() {
+    let reference = |config: Config, lang: &'static str| async move {
+        let state = AppState::new(Arc::new(Readiness::new([CHECK_DATABASE])), config);
+        let app = web::router(Role::Serve, state);
+        json(get(&app, &format!("/api/openapi.json?lang={lang}")).await).await["info"].clone()
+    };
+
+    // Nothing told, Meshview is credited, and there is no one to contact.
+    let info = reference(Config::default(), "en").await;
+    let intro = info["description"].as_str().unwrap();
+    assert!(intro.contains("should credit **Meshview Core** as their source."));
+    assert!(!intro.contains("{site}"));
+    assert!(info.get("contact").is_none());
+
+    let mut config = Config::default();
+    config.site.title = "Mesh *Test*".into();
+    config.site.domain = "mesh.example.org/".into();
+    config.site.contact_name = " The mesh team ".into();
+    config.site.contact_email = "mesh@example.org".into();
+    config.site.contact_url = "javascript:alert(1)".into();
+    let info = reference(config.clone(), "en").await;
+    let site = r"**Mesh \*Test\*** (<https://mesh.example.org>)";
+    assert!(info["description"].as_str().unwrap().contains(site));
+    assert_eq!(
+        info["contact"],
+        serde_json::json!({"name": "The mesh team", "email": "mesh@example.org"})
+    );
+    // Translated, and still named.
+    let info = reference(config, "es").await;
+    let intro = info["description"].as_str().unwrap();
+    assert!(intro.contains(&format!("debe citar a {site} como su fuente.")));
+}

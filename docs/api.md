@@ -15,6 +15,12 @@ preferences, else the first the browser asks for that there is a translation
 of the reference for (`es`), else English. `/api/openapi.json?lang=en` (or
 `es`) asks for one; a language there is no translation for gets English.
 
+The reference opens asking whoever uses the data to credit the site as its
+source, by its `title` and `domain`, and, when `contact_name`,
+`contact_email` or `contact_url` are set, tells who runs it: in `info.contact`
+of the document too, for a program to read. See the
+[configuration](configuration.md#site).
+
 Only a process that serves the web has the API: `run` and `serve`. An `ingest`
 answers the probes alone (see [Deployment](deployment.md#probes)).
 

@@ -101,6 +101,11 @@ pub struct Site {
     pub top: bool,
     pub map: bool,
     pub api: bool,
+    /// Who runs this installation, for whoever uses its data: a name, an email
+    /// address and a web address, each optional.
+    pub contact_name: String,
+    pub contact_email: String,
+    pub contact_url: String,
     pub map_top_left_lat: f64,
     pub map_top_left_lon: f64,
     pub map_bottom_right_lat: f64,
@@ -114,6 +119,50 @@ pub struct Site {
     /// nothing on them leaves it: for a kiosk proper.
     pub map_kiosk_lock: bool,
     pub firehose_interval: i64,
+}
+
+impl Site {
+    /// The address the site is reached at; see [`address`].
+    pub fn address(&self) -> Option<String> {
+        address(&self.domain)
+    }
+
+    /// Who runs this installation, as far as it is told: the name, the email
+    /// address if it looks like one and the web address if it is one. `None`
+    /// when there is none of them.
+    pub fn contact(&self) -> Option<Contact<'_>> {
+        let name = Some(self.contact_name.trim()).filter(|name| !name.is_empty());
+        let email = Some(self.contact_email.trim()).filter(|email| {
+            email.split_once('@').is_some_and(|(user, host)| {
+                !user.is_empty() && !host.is_empty() && !email.contains(char::is_whitespace)
+            })
+        });
+        let url = self.contact_url.trim();
+        let url = (url.starts_with("https://") || url.starts_with("http://")).then_some(url);
+        (name.is_some() || email.is_some() || url.is_some()).then_some(Contact { name, email, url })
+    }
+}
+
+/// The address a site is reached at, from its `domain`: as written when it
+/// starts with `http://` or `https://`, else with `https://` in front, and
+/// without a slash at the end. `None` when there is no domain.
+pub fn address(domain: &str) -> Option<String> {
+    let domain = domain.trim().trim_end_matches('/');
+    if domain.is_empty() {
+        None
+    } else if domain.starts_with("https://") || domain.starts_with("http://") {
+        Some(domain.to_string())
+    } else {
+        Some(format!("https://{domain}"))
+    }
+}
+
+/// Who runs an installation; see [`Site::contact`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Contact<'a> {
+    pub name: Option<&'a str>,
+    pub email: Option<&'a str>,
+    pub url: Option<&'a str>,
 }
 
 impl Default for Site {
@@ -132,6 +181,9 @@ impl Default for Site {
             top: true,
             map: true,
             api: true,
+            contact_name: String::new(),
+            contact_email: String::new(),
+            contact_url: String::new(),
             // The whole world, from Alaska to the south of Patagonia.
             map_top_left_lat: 75.0,
             map_top_left_lon: -180.0,

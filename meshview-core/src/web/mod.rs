@@ -95,10 +95,17 @@ struct Reference;
 /// Every role answers the probes. Only one that serves the web also has the API
 /// and its reference: an ingester listens only so that it can be probed.
 pub fn router(role: Role, state: AppState) -> Router {
-    let (router, reference) = assemble(role);
+    let (router, mut reference) = assemble(role);
 
     let router = if role.serves() {
-        let documents = Arc::new(documents(&reference));
+        reference.info.contact = state.config.site.contact().map(|contact| {
+            let mut told = utoipa::openapi::info::Contact::new();
+            told.name = contact.name.map(str::to_string);
+            told.email = contact.email.map(str::to_string);
+            told.url = contact.url.map(str::to_string);
+            told
+        });
+        let documents = Arc::new(documents(&reference, &state.config.site));
         // The reference's page in each language, Scalar's words in it too.
         let pages: Arc<BTreeMap<String, String>> = Arc::new(
             documents
@@ -162,21 +169,54 @@ pub fn router(role: Role, state: AppState) -> Router {
 }
 
 /// The reference serialized in each language there is a catalog for, and in
-/// its own.
-fn documents(reference: &utoipa::openapi::OpenApi) -> BTreeMap<String, Bytes> {
+/// its own, with the site named where it is asked to be credited.
+fn documents(
+    reference: &utoipa::openapi::OpenApi,
+    site: &crate::config::Site,
+) -> BTreeMap<String, Bytes> {
     let english = serde_json::to_value(reference).expect("the reference serializes");
-    let mut documents: BTreeMap<String, Bytes> = reference::catalogs()
+    let mut documents: BTreeMap<String, serde_json::Value> = reference::catalogs()
         .into_iter()
-        .map(|(code, catalog)| {
-            let translated = reference::translate(&english, &catalog);
-            (code, Bytes::from(translated.to_string()))
+        .map(|(code, catalog)| (code, reference::translate(&english, &catalog)))
+        .collect();
+    documents.insert(REFERENCE_LANGUAGE.to_string(), english);
+    // After the translation, which looks the text up as it is written.
+    let credit = credited(site);
+    documents
+        .into_iter()
+        .map(|(code, mut document)| {
+            if let Some(serde_json::Value::String(intro)) =
+                document.pointer_mut("/info/description")
+            {
+                *intro = intro.replace(SITE_MARK, &credit);
+            }
+            (code, Bytes::from(document.to_string()))
+        })
+        .collect()
+}
+
+/// Where the introduction names the site, to be credited as the data's source.
+const SITE_MARK: &str = "{site}";
+
+/// The site as the introduction names it, in Markdown: its title, in bold,
+/// and its address; either alone when there is only that, and Meshview's
+/// name when there is neither.
+fn credited(site: &crate::config::Site) -> String {
+    let title: String = site
+        .title
+        .trim()
+        .chars()
+        .flat_map(|c| {
+            let escape = matches!(c, '\\' | '*' | '_' | '`' | '[' | ']' | '<' | '>' | '#');
+            escape.then_some('\\').into_iter().chain([c])
         })
         .collect();
-    documents.insert(
-        REFERENCE_LANGUAGE.to_string(),
-        Bytes::from(english.to_string()),
-    );
-    documents
+    match (title.is_empty(), site.address()) {
+        (false, Some(address)) => format!("**{title}** (<{address}>)"),
+        (false, None) => format!("**{title}**"),
+        (true, Some(address)) => format!("<{address}>"),
+        (true, None) => "**Meshview Core**".to_string(),
+    }
 }
 
 /// `[logging] access_log`: a line for every request, with how it was answered

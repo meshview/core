@@ -129,13 +129,9 @@ fn preview_image(domain: &str, preview: Preview) -> String {
         Preview::Site => ("og.png", "og-instance.png"),
         Preview::Node => ("og-node.png", "og-instance-node.png"),
     };
-    let domain = domain.trim().trim_end_matches('/');
-    if domain.is_empty() {
-        format!("https://meshview.github.io/core/{project}")
-    } else if domain.starts_with("https://") || domain.starts_with("http://") {
-        format!("{domain}/static/{own}")
-    } else {
-        format!("https://{domain}/static/{own}")
+    match crate::config::address(domain) {
+        Some(address) => format!("{address}/static/{own}"),
+        None => format!("https://meshview.github.io/core/{project}"),
     }
 }
 
