@@ -501,6 +501,7 @@
     "Who this node hears and who hears it over the air, from the paths of flooded packets: a path lists the repeaters a packet went through, in order, each heard by the next, after the node that sent it and before the observer that heard it last. Neighbours are the nodes right before or after this one in those paths. A hop is taken as this node only when its prefix, of two or three bytes, names no other node known, and a neighbour only a prefix names comes with the nodes it may be.": "A quen oe este nodo e quen o oe por radio, a partir dos camiños dos paquetes flood: un camiño enumera os repetidores polos que pasou un paquete, en orde, cada un oído polo seguinte, tras o nodo que o enviou e antes do observador que o oíu ao final. Os veciños son os nodos xusto antes ou xusto despois deste neses camiños. Un salto tómase como este nodo só cando o seu prefixo, de dous ou tres bytes, non nomea a ningún outro nodo coñecido, e un veciño que só nomea un prefixo vén cos nodos que pode ser.",
     "Yes": "Si",
     "Zoom in": "Achegar",
+    "Zoom out": "Afastar",
     "{count} candidates": "{count} candidatos",
     "{count} hops": "{count} saltos",
     "{count} message": "{count} mensaxe",

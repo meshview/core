@@ -500,6 +500,7 @@
     "Who this node hears and who hears it over the air, from the paths of flooded packets: a path lists the repeaters a packet went through, in order, each heard by the next, after the node that sent it and before the observer that heard it last. Neighbours are the nodes right before or after this one in those paths. A hop is taken as this node only when its prefix, of two or three bytes, names no other node known, and a neighbour only a prefix names comes with the nodes it may be.": "Who this node hears and who hears it over the air, from the paths of flooded packets: a path lists the repeaters a packet went through, in order, each heard by the next, after the node that sent it and before the observer that heard it last. Neighbours are the nodes right before or after this one in those paths. A hop is taken as this node only when its prefix, of two or three bytes, names no other node known, and a neighbour only a prefix names comes with the nodes it may be.",
     "Yes": "Yes",
     "Zoom in": "Zoom in",
+    "Zoom out": "Zoom out",
     "{count} candidates": "{count} candidates",
     "{count} hops": "{count} hops",
     "{count} message": "{count} message",
