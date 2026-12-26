@@ -390,7 +390,7 @@ function renderMap() {
                 weight: 2 + Math.min(4, Math.log10(total + 1) * 1.6),
                 dashArray: entry.hears_it && entry.heard_by_it ? null : "8 6",
                 opacity: 0.85,
-            }).bindPopup(popup, {closeButton: false}).addTo(radioMapLayer);
+            }).bindPopup(popup, {closeButton: false}).addTo(radioMapLayer).bringToBack();
         }
         L.circleMarker(where, {
             radius: 7, color: "#fff", weight: 2, fillOpacity: 1, fillColor: snrColor(entry.snr?.mean),

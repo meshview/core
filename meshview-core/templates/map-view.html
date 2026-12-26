@@ -1261,7 +1261,7 @@ function highlightSelectedNode(id){
     marker.setStyle({ color: primary, weight: 3 });
     marker.bringToFront();
     selectedHalo = L.circleMarker(marker.getLatLng(), {
-        radius: 20, stroke: false, fillColor: primary, fillOpacity: HALO_OPACITY, interactive: false
+        pane: "linksPane", radius: 20, stroke: false, fillColor: primary, fillOpacity: HALO_OPACITY, interactive: false
     }).addTo(map);
     selectedHalo.bringToBack();
 }
@@ -1294,11 +1294,9 @@ async function onNodeClick(node){
             if(!to) continue;
             L.polyline([from.getLatLng(), to.getLatLng()], {
                 ...linkStyle(entry.hears_it + entry.heard_by_it, !entry.hears_it || !entry.heard_by_it, entry.snr?.mean, 2.5),
-                opacity: .9,
+                opacity: .9, pane: "linksPane",
             }).addTo(edgeLayer);
         }
-        // Keep the selected dot above its own connection lines.
-        selectedMarker?.bringToFront();
     } catch(err){
         console.error("Failed to load the neighbours of", node.key, err);
     }
