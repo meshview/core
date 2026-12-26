@@ -5,7 +5,7 @@ members = ["meshview-core"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-dev"
+version = "1.0.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 authors = ["Óscar García Amor <ogarcia@connectical.com>"]
