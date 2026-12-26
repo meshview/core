@@ -439,7 +439,7 @@
     "The nodes heard of in the last 3 days, by the type their adverts say.": "The nodes heard of in the last 3 days, by the type their adverts say.",
     "The observers heard from in the last 7 days, by what they say of themselves.": "The observers heard from in the last 7 days, by what they say of themselves.",
     "the one most observers here say they listen on (915 MHz, the firmware's, when none says)": "the one most observers here say they listen on (915 MHz, the firmware's, when none says)",
-    "The site's": "The site's",
+    "The browser's": "The browser's",
     "The times flooded packets were heard, by how many hops they came after.": "The times flooded packets were heard, by how many hops they came after.",
     "The times flooded packets were heard, by the bytes their paths name each hop by: how much of the mesh has moved past one byte.": "The times flooded packets were heard, by the bytes their paths name each hop by: how much of the mesh has moved past one byte.",
     "Theme": "Theme",

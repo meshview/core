@@ -192,7 +192,7 @@
         <fieldset>
             <legend><label for="prefs-language">{{ "Language" | tr }}</label></legend>
             <select class="mesh-select" id="prefs-language" name="language">
-                <option value="">{{ "The site's" | tr }}</option>
+                <option value="">{{ "The browser's" | tr }}</option>
                 {% for language in languages %}<option value="{{ language.code }}">{{ language.name }}</option>{% endfor %}
             </select>
         </fieldset>
