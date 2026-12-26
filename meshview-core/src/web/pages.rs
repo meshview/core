@@ -688,9 +688,7 @@ mod tests {
     #[test]
     fn versioned_vendor_folders_are_recognised() {
         assert!(is_versioned_vendor("vendor/leaflet-1.9.4/leaflet.js"));
-        assert!(is_versioned_vendor(
-            "vendor/leaflet.heat-0.2.0/leaflet-heat.js"
-        ));
+        assert!(is_versioned_vendor("vendor/qrcodejs-1.0.0/qrcode.min.js"));
         assert!(!is_versioned_vendor("vendor/manifest.json"));
         assert!(!is_versioned_vendor("vendor/leaflet/leaflet.js"));
         assert!(!is_versioned_vendor("theme.js"));
