@@ -9,11 +9,15 @@
 *A live map of the mesh, the packets it carries and the paths they take.*
 
 [![CI](https://img.shields.io/github/actions/workflow/status/meshview/core/ci.yml?branch=master&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/meshview/core/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/meshview/core?style=for-the-badge&label=version&color=a14a2c)](https://github.com/meshview/core/releases/latest)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-a14a2c?style=for-the-badge)](LICENSE)
+<br>
 [![Rust](https://img.shields.io/badge/Rust-single%20static%20binary-e66100?style=for-the-badge&logo=rust&logoColor=white)](#running-it)
 [![SQLite · PostgreSQL](https://img.shields.io/badge/SQLite%20%C2%B7%20PostgreSQL-4169e1?style=for-the-badge&logo=postgresql&logoColor=white)](docs/configuration.md#database-connection-strings)
+[![MeshCore over MQTT](https://img.shields.io/badge/MeshCore-MQTT-0f766e?style=for-the-badge)](docs/ingestion.md)
+[![Container image](https://img.shields.io/badge/container-ghcr.io-2496ed?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/meshview/core/pkgs/container/core)
 
-[Documentation](docs/README.md) · [Running it](#running-it) · [Configuration](docs/configuration.md)
+[Website](https://meshview.github.io/) · [Documentation](docs/README.md) · [Running it](#running-it) · [Configuration](docs/configuration.md) · [API](docs/api.md)
 
 </div>
 
@@ -65,13 +69,15 @@ Underneath:
   probes, the health report, and an API documented by itself, in English and
   Spanish, as the pages are.
 
-It is young: 0.1, not released yet.
-
 ## Running it
+
+Download the binary for your machine from the
+[latest release](https://github.com/meshview/core/releases/latest), and
+[sample.config.toml](sample.config.toml) with it:
 
 ```sh
 cp sample.config.toml config.toml   # and set [mqtt] to your broker
-meshview-core                       # ingests and serves on http://localhost:8082
+./meshview-core                     # ingests and serves on http://localhost:8082
 ```
 
 Or with the container image, configured from the environment:
