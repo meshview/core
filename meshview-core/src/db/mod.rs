@@ -392,6 +392,10 @@ pub struct MessageRow {
     pub channel: String,
 }
 
+/// An observer that heard no more times than this is listed by what it heard,
+/// rather than by going through the packets.
+const FEW_HEARD: i64 = 500;
+
 /// What to list of the packets.
 #[derive(Debug, Clone, Default)]
 pub struct PacketQuery {

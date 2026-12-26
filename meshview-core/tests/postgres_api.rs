@@ -36,3 +36,16 @@ async fn the_answers_are_those_of_sqlite() {
     db::close_writer(postgres).await;
     pg.drop().await;
 }
+
+#[tokio::test]
+async fn observers_are_listed_by_what_they_heard() {
+    let Some(pg) = database(None).await else {
+        return;
+    };
+    let postgres = db::open_for_writing(&DatabaseUrl::Postgres(pg.url.clone()))
+        .await
+        .unwrap();
+    common::heard::observers_are_listed_by_what_they_heard(postgres.clone()).await;
+    db::close_writer(postgres).await;
+    pg.drop().await;
+}

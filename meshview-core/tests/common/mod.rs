@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 pub mod cleanup;
+pub mod heard;
 pub mod mesh;
 #[cfg(feature = "postgres")]
 pub mod postgres;

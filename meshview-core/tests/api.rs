@@ -441,3 +441,12 @@ async fn a_trace_is_told_whole_by_any_of_its_hops() {
 
     sqlite::close_writer(pool).await;
 }
+
+#[tokio::test]
+async fn observers_are_listed_by_what_they_heard() {
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("core.db"))
+        .await
+        .unwrap();
+    common::heard::observers_are_listed_by_what_they_heard(pool.into()).await;
+}

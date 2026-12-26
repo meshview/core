@@ -4,9 +4,9 @@
 //! The read queries, in PostgreSQL's dialect.
 
 use crate::db::{
-    DailySnapshot, HourCount, JobRun, LinkRow, MessageCount, MessageQuery, MessageRow, NodeDetail,
-    NodeHourRow, NodeListRow, NodeQuery, NodeRow, ObserverKind, PacketQuery, PacketRow, PathCount,
-    PeriodCount, Sighting, StatsRow, Summary,
+    DailySnapshot, FEW_HEARD, HourCount, JobRun, LinkRow, MessageCount, MessageQuery, MessageRow,
+    NodeDetail, NodeHourRow, NodeListRow, NodeQuery, NodeRow, ObserverKind, PacketQuery, PacketRow,
+    PathCount, PeriodCount, Sighting, StatsRow, Summary,
 };
 use crate::meshcore::{self, Route};
 use anyhow::{Context, Result};
@@ -56,6 +56,33 @@ const NODE_COLUMNS: &str = "SELECT node.public_key, CAST(node.node_type AS BIGIN
      CASE WHEN node.lat IS NOT NULL THEN node.lon ELSE observer.lon END AS lon, \
      node.last_advert_us FROM node LEFT JOIN observer ON observer.node_id = node.id";
 
+/// The packets an observer heard, when they are few; none when they are many.
+/// The latest of many are soon found going back in time, but to fill a page
+/// with the few of another, every packet there is would be read.
+async fn few_heard_by(pool: &PgPool, observer: &[u8]) -> Result<Option<Vec<i64>>> {
+    let heard: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM (SELECT 1 FROM packet_seen \
+         WHERE observer_id = (SELECT id FROM node WHERE public_key = $1) LIMIT $2) AS heard",
+    )
+    .bind(observer.to_vec())
+    .bind(FEW_HEARD + 1)
+    .fetch_one(pool)
+    .await
+    .context("counting what an observer heard")?;
+    if heard > FEW_HEARD {
+        return Ok(None);
+    }
+    sqlx::query_scalar(
+        "SELECT DISTINCT packet_id FROM packet_seen \
+         WHERE observer_id = (SELECT id FROM node WHERE public_key = $1)",
+    )
+    .bind(observer.to_vec())
+    .fetch_all(pool)
+    .await
+    .map(Some)
+    .context("reading what an observer heard")
+}
+
 pub async fn packets(pool: &PgPool, query: &PacketQuery) -> Result<Vec<PacketRow>> {
     let mut sql = QueryBuilder::<Postgres>::new(PACKET_COLUMNS);
     sql.push(" WHERE 1 = 1");
@@ -70,13 +97,34 @@ pub async fn packets(pool: &PgPool, query: &PacketQuery) -> Result<Vec<PacketRow
             .push_bind(payload_type);
     }
     if let Some(observer) = &query.observer_key {
-        sql.push(
-            " AND EXISTS (SELECT 1 FROM packet_seen \
-             JOIN node ON node.id = packet_seen.observer_id \
-             WHERE packet_seen.packet_id = packet.id AND node.public_key = ",
-        )
-        .push_bind(observer.clone())
-        .push(")");
+        if let Some(ids) = few_heard_by(pool, observer).await? {
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            sql.push(" AND packet.id IN (");
+            let mut list = sql.separated(", ");
+            for id in ids {
+                list.push_bind(id);
+            }
+            sql.push(")");
+        } else {
+            sql.push(
+                " AND EXISTS (SELECT 1 FROM packet_seen \
+                 JOIN node ON node.id = packet_seen.observer_id \
+                 WHERE packet_seen.packet_id = packet.id AND node.public_key = ",
+            )
+            .push_bind(observer.clone())
+            .push(")");
+            // Nobody hears a packet before it is first seen, so there is none
+            // after the last the observer heard: for one silent for days, what
+            // came since is not read.
+            sql.push(
+                " AND packet.first_seen_us <= (SELECT max(rx_time_us) FROM packet_seen \
+                 WHERE observer_id = (SELECT id FROM node WHERE public_key = ",
+            )
+            .push_bind(observer.clone())
+            .push("))");
+        }
     }
     if let Some(from) = &query.from_key {
         sql.push(" AND packet.from_node_id = (SELECT id FROM node WHERE public_key = ")
