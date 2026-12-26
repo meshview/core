@@ -17,7 +17,9 @@
 [![MeshCore over MQTT](https://img.shields.io/badge/MeshCore-MQTT-0f766e?style=for-the-badge)](docs/ingestion.md)
 [![Container image](https://img.shields.io/badge/container-ghcr.io-2496ed?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/meshview/core/pkgs/container/core)
 
-[Website](https://meshview.github.io/) · [Documentation](docs/README.md) · [Running it](#running-it) · [Configuration](docs/configuration.md) · [API](docs/api.md)
+[Website](https://meshview.github.io/core/) · [Documentation](docs/README.md) · [Running it](#running-it) · [Configuration](docs/configuration.md) · [API](docs/api.md)
+
+<img src="https://meshview.github.io/shots/core-en-dashboard.webp" alt="Meshview Core's home page: the live map with the links between the nodes, and the latest packets under it" width="860">
 
 </div>
 
