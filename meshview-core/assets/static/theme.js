@@ -152,8 +152,12 @@
         // ECharts 6 gives axis labels a fixed grey instead of the text color, and
         // its grid lines a light grey, bright on a dark card: the theme's border.
         const gridLine = color => !color || BORDER.has(String(color).toLowerCase()) ? palette.border : color;
+        // The figures of an axis are written in the page's language, as the
+        // tooltips' are, which ECharts writes in English.
+        const figure = value => value.toLocaleString(window.MeshI18n?.language || undefined, {maximumFractionDigits:10});
         for (const name of ['xAxis','yAxis','radiusAxis','angleAxis']) {
-            const axis = value => value && {...value,axisLabel:{color:palette.text,...value.axisLabel},
+            const axis = value => value && {...value,axisLabel:{color:palette.text,
+                ...(value.type === 'value' ? {formatter:figure} : {}),...value.axisLabel},
                 splitLine:{...value.splitLine,lineStyle:{...value.splitLine?.lineStyle,
                     color:gridLine(value.splitLine?.lineStyle?.color)}}};
             if (Array.isArray(themed[name])) themed[name] = themed[name].map(axis);

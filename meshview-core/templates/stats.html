@@ -285,7 +285,7 @@ function renderPie(domId, data, name) {
         series: [{
             name, type: "pie", radius: narrow ? ["24%", "52%"] : ["30%", "70%"], center: ["50%", "50%"], avoidLabelOverlap: true,
             itemStyle: { borderRadius: 6, borderColor: "#ffffff", borderWidth: 2 },
-            label: { show: true, formatter: "{b}\n{d}%", color: "#64748b", fontSize: 10, lineHeight: 13 },
+            label: { show: true, formatter: p => `${p.name}\n${number(p.percent)}%`, color: "#64748b", fontSize: 10, lineHeight: 13 },
             labelLine: { show: true, length: 10, length2: 6 },
             data: topN(data),
         }],
