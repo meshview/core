@@ -27,7 +27,7 @@ jiff = { version = "1", features = ["tzdb-bundle-always"] }
 # Only for the level sqlx logs slow statements at.
 log = "0.4"
 # The ITS Irregular Terrain Model, for the coverage a node is predicted to have.
-longley-rice = "0.2"
+longley-rice = "1"
 # The MQTT client, over TCP or a WebSocket, with TLS through rustls but with no
 # crypto provider chosen there.
 lora-mqtt = "0.1"

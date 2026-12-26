@@ -1093,9 +1093,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "longley-rice"
-version = "0.2.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d45a5dc3a842e72de5685738f2bef3d8219d21c28e1a0e25f7588b134e442cf8"
+checksum = "794887cf4db0a0ac3aad358387535a58289c246392f4dcfc10492a8ac9c668de"
 
 [[package]]
 name = "lora-mqtt"
