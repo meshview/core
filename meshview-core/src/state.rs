@@ -59,21 +59,6 @@ impl Readiness {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_check_not_counted_is_ignored() {
-        let readiness = Readiness::new(["database"]);
-        readiness.set("mqtt", true);
-        assert!(!readiness.is_ready());
-        readiness.set("database", true);
-        assert!(readiness.is_ready());
-        assert_eq!(readiness.report().len(), 1);
-    }
-}
-
 /// Answers worth giving again for a while, by what was asked, and when each
 /// was worked out.
 pub type AnswerCache = HashMap<String, (Instant, Arc<serde_json::Value>)>;
@@ -110,3 +95,18 @@ pub const CHECK_DATABASE: &str = "database";
 
 /// The readiness check for being connected to the MQTT broker.
 pub const CHECK_MQTT: &str = "mqtt";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_check_not_counted_is_ignored() {
+        let readiness = Readiness::new(["database"]);
+        readiness.set("mqtt", true);
+        assert!(!readiness.is_ready());
+        readiness.set("database", true);
+        assert!(readiness.is_ready());
+        assert_eq!(readiness.report().len(), 1);
+    }
+}
