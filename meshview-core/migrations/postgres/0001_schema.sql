@@ -33,7 +33,6 @@ CREATE TABLE node (
 -- BYTEA compares byte by byte, as SQLite's BLOB: a prefix is a range here too.
 CREATE UNIQUE INDEX idx_node_public_key ON node (public_key);
 CREATE INDEX idx_node_last_advert_us ON node (last_advert_us);
-CREATE INDEX idx_node_name ON node (lower(name));
 -- For the cleanup, which keeps the advert each node was last taken from.
 CREATE INDEX idx_node_advert_packet_id ON node (advert_packet_id);
 
@@ -149,7 +148,6 @@ CREATE TABLE channel (
 	PRIMARY KEY (id)
 );
 CREATE UNIQUE INDEX idx_channel_name ON channel (name);
-CREATE INDEX idx_channel_hash ON channel (hash);
 
 CREATE TABLE text_message (
 	packet_id BIGINT NOT NULL REFERENCES packet (id),
