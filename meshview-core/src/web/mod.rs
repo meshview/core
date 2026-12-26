@@ -113,7 +113,9 @@ pub fn router(role: Role, state: AppState) -> Router {
                 .map(|(code, document)| {
                     let page: serde_json::Value = serde_json::from_slice(document)
                         .expect("the reference was just serialized");
-                    let html = SCALAR_HTML.replace("$locale", code);
+                    // Scalar has no Galician: Spanish is closer than English.
+                    let locale = if code == "gl" { "es" } else { code };
+                    let html = SCALAR_HTML.replace("$locale", locale);
                     (code.clone(), Scalar::new(page).custom_html(html).to_html())
                 })
                 .collect(),

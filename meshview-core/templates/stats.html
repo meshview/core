@@ -216,7 +216,7 @@
 <script>
 const HOUR_MS = 3600000;
 const DAY_MS = 86400000;
-const number = value => Number(value || 0).toLocaleString(MeshI18n.language);
+const number = value => Number(value || 0).toLocaleString(MeshI18n.locale);
 
 async function getJson(path) {
     const res = await fetch(path);
@@ -332,8 +332,8 @@ function periods(count, size) {
     const latest = Math.floor(Date.now() / size) * size;
     return Array.from({ length: count }, (_, i) => latest - (count - 1 - i) * size);
 }
-const hourLabel = ms => new Date(ms).toLocaleTimeString(MeshI18n.language, { hour: "2-digit", minute: "2-digit" });
-const dayLabel = ms => new Date(ms).toLocaleDateString(MeshI18n.language, { month: "short", day: "numeric", timeZone: "UTC" });
+const hourLabel = ms => new Date(ms).toLocaleTimeString(MeshI18n.locale, { hour: "2-digit", minute: "2-digit" });
+const dayLabel = ms => MeshI18n.named(new Date(ms).toLocaleDateString(MeshI18n.locale, { month: "short", day: "numeric", timeZone: "UTC" }));
 
 // Counts by period, summed over keys, filling the periods with none.
 function perPeriod(series, starts, field) {

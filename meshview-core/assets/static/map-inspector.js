@@ -60,8 +60,8 @@
         syncNodeListLayout();
     }
 
-    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.language) : MeshI18n.t("Unknown time");
-    const timeText = us => us ? new Date(Number(us) / 1000).toLocaleTimeString(MeshI18n.language, {hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
+    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.locale) : MeshI18n.t("Unknown time");
+    const timeText = us => us ? new Date(Number(us) / 1000).toLocaleTimeString(MeshI18n.locale, {hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
     const yesNo = value => value ? MeshI18n.t("Yes") : MeshI18n.t("No");
 
     // A node's facts: what it is, whether it observes, when last heard, where.

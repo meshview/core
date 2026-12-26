@@ -71,13 +71,13 @@
 function formatTime(us) {
     const date = new Date(Number(us) / 1000);
     if (Number.isNaN(date.getTime())) return "—";
-    return date.toLocaleTimeString(MeshI18n.language, {
+    return date.toLocaleTimeString(MeshI18n.locale, {
         hour: "2-digit", minute: "2-digit", second: "2-digit",
     });
 }
 
 const formatNumber = value =>
-    Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+    Number(value).toLocaleString(MeshI18n.locale, {maximumFractionDigits: 2});
 
 function fillFigures(row, pkt) {
     const fill = (selector, text) => {
@@ -133,7 +133,7 @@ function updateLiveStatus() {
     el.dataset.state = state;
     el.textContent = text;
     el.title = latestUs
-        ? MeshI18n.t("Last packet: {time}", {time: new Date(latestUs / 1000).toLocaleString(MeshI18n.language)})
+        ? MeshI18n.t("Last packet: {time}", {time: new Date(latestUs / 1000).toLocaleString(MeshI18n.locale)})
         : "";
 }
 

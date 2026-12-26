@@ -113,6 +113,8 @@ pub(crate) fn native_name(code: &str) -> &str {
     match code {
         "en" => "English",
         "es" => "Español",
+        "gl" => "Galego",
+        "pt" => "Português",
         other => other,
     }
 }
@@ -234,22 +236,22 @@ mod tests {
     }
 
     #[test]
-    fn a_translation_falls_back_to_english_string_by_string() {
-        let english = merged("en");
-        let spanish = merged("es");
-        assert_eq!(
-            english.as_object().unwrap().keys().collect::<Vec<_>>(),
-            spanish
-                .as_object()
-                .unwrap()
-                .keys()
-                .filter(|key| english.get(key.as_str()).is_some())
-                .collect::<Vec<_>>()
-        );
-        for (section, values) in english.as_object().unwrap() {
-            for key in values.as_object().unwrap().keys() {
-                assert!(spanish[section].get(key).is_some(), "{section}.{key}");
+    fn every_language_translates_every_string() {
+        let english = read("en").unwrap();
+        for code in available() {
+            let translated = read(&code).unwrap();
+            for (section, values) in &english {
+                for key in values.as_object().unwrap().keys() {
+                    assert!(
+                        translated
+                            .get(section)
+                            .and_then(|values| values.get(key))
+                            .is_some(),
+                        "{code}: {section}.{key}"
+                    );
+                }
             }
+            assert_ne!(native_name(&code), code, "native_name lacks {code}");
         }
     }
 }

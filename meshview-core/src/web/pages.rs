@@ -821,8 +821,8 @@ mod tests {
             let text = std::str::from_utf8(&file.data).unwrap().to_string();
             needed.extend(translated_strings(&text).into_iter().map(str::to_string));
         }
-        for code in ["en", "es"] {
-            let ui = lang::merged(code)["ui"].clone();
+        for code in lang::available() {
+            let ui = lang::merged(&code)["ui"].clone();
             let missing: Vec<_> = needed
                 .iter()
                 .filter(|s| ui.get(s.as_str()).is_none())
@@ -837,8 +837,8 @@ mod tests {
     /// The 404s' words, which come from the code, are in every catalog.
     #[test]
     fn the_not_found_pages_are_translated() {
-        for code in ["en", "es"] {
-            let ui = lang::merged(code)["ui"].clone();
+        for code in lang::available() {
+            let ui = lang::merged(&code)["ui"].clone();
             for (message, text) in ERROR_MESSAGES {
                 for words in [message, text].into_iter().filter(|w| !w.is_empty()) {
                     assert!(

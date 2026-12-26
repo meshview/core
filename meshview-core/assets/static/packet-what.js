@@ -89,7 +89,7 @@ function what(pkt) {
             const who = key.length === 64
                 ? `<a href="/node/${encodeURIComponent(key)}">${escapeHtml(d.node.name || shortKey(key))}</a>`
                 : `<span class="what-hash">${escapeHtml(shortKey(key))}</span>`;
-            const snr = Number(d.snr).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+            const snr = Number(d.snr).toLocaleString(MeshI18n.locale, {maximumFractionDigits: 2});
             return `${who} <span class="what-muted">· ${MeshI18n.h(NODE_TYPES[d.node.type] || d.node.type)}
                 · ${MeshI18n.h("heard the request at {snr} dB", {snr})}</span>`;
         }

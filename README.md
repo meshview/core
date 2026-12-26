@@ -68,8 +68,8 @@ Underneath:
 - Built for meshes far bigger than the ones it is tried on: what the pages show
   over long periods is counted as packets come, by the hour.
 - SQLite or PostgreSQL, the daily cleanup and snapshot, consistent backups, the
-  probes, the health report, and an API documented by itself, in English and
-  Spanish, as the pages are.
+  probes, the health report, and an API documented by itself, in English,
+  Spanish, Galician and Portuguese, as the pages are.
 
 ## Running it
 

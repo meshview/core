@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         let lastDay = '';
         for (const packet of visible) {
             const date = new Date(timeOf(packet) / 1000);
-            const day = date.toLocaleDateString(MeshI18n.language, { weekday:'long', month:'long', day:'numeric', year:'numeric' });
+            const day = MeshI18n.named(date.toLocaleDateString(MeshI18n.locale, { weekday:'long', month:'long', day:'numeric', year:'numeric' }));
             if (day !== lastDay) {
                 const separator = document.createElement('div');
                 separator.className = 'chat-date-sep'; separator.textContent = day;
@@ -117,10 +117,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             // The time is the message's link to its packet, as a chat's timestamps are.
             const time = document.createElement('time');
             time.dateTime = date.toISOString();
-            time.textContent = date.toLocaleTimeString(MeshI18n.language, {hour:'2-digit', minute:'2-digit', hour12:false});
+            time.textContent = date.toLocaleTimeString(MeshI18n.locale, {hour:'2-digit', minute:'2-digit', hour12:false});
             const stamp = document.createElement('a');
             stamp.className = 'chat-time'; stamp.href = packetUrl(packet.id);
-            stamp.title = `${date.toLocaleString(MeshI18n.language)} · ${MeshI18n.t("View packet details")}`;
+            stamp.title = `${date.toLocaleString(MeshI18n.locale)} · ${MeshI18n.t("View packet details")}`;
             stamp.append(time);
             const nick = document.createElement('span');
             nick.className = 'chat-nick';
@@ -246,7 +246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             lastTime = data.latest_time_us || lastTime;
             loaded = true;
             setStatus(paused ? MeshI18n.t("Paused") : MeshI18n.t("Live"), paused ? 'paused' : 'live');
-            document.getElementById('chat-updated').textContent = MeshI18n.t("Updated {time}", {time: new Date().toLocaleTimeString(MeshI18n.language, {hour:"2-digit",minute:"2-digit"})});
+            document.getElementById('chat-updated').textContent = MeshI18n.t("Updated {time}", {time: new Date().toLocaleTimeString(MeshI18n.locale, {hour:"2-digit",minute:"2-digit"})});
         } catch (error) {
             if (mine !== generation) return;
             console.error('Chat fetch:', error);

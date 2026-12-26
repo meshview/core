@@ -156,13 +156,13 @@ let neighbourData = null;
 let reachData = null;
 
 const formatNumber = value =>
-    Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+    Number(value).toLocaleString(MeshI18n.locale, {maximumFractionDigits: 2});
 
 function formatSeen(us) {
     const date = new Date(us / 1000);
-    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.language, {
+    return Number.isNaN(date.getTime()) ? "—" : MeshI18n.named(date.toLocaleString(MeshI18n.locale, {
         month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-    });
+    }));
 }
 
 function nodeLink(node) {

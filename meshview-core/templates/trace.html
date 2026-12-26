@@ -77,7 +77,7 @@ const ORIGIN = "origin";
 const chart = initMeshChart(document.getElementById("trace-graph"));
 
 function snrText(snr) {
-    return `${snr.toLocaleString(MeshI18n.language, {maximumFractionDigits: 2})} dB`;
+    return `${snr.toLocaleString(MeshI18n.locale, {maximumFractionDigits: 2})} dB`;
 }
 
 // A hop by what its prefix may stand for: the node when it is known for sure,

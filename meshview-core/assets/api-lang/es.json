@@ -43,7 +43,7 @@
   "The hour of the day it is done at, local time.": "La hora del día a la que se hace, en hora local.",
   "The installation at a glance: whether the database can be read and how long ago the latest packet arrived, its size, and how the daily jobs last went. 503 when the database cannot be read.": "La instalación de un vistazo: si se puede leer la base de datos y hace cuánto llegó el último paquete, su tamaño y cómo fueron los últimos trabajos diarios. 503 cuando no se puede leer la base de datos.",
   "The installation's domain, as configured; it is only shown.": "El dominio de la instalación, tal como está configurado; solo se muestra.",
-  "The language of the pages for whoever asks: the one chosen in the preferences, else the first their browser asks for that there is one for, else English. `en` or `es`.": "El idioma de las páginas para quien pregunta: el elegido en las preferencias, si no el primero que pide su navegador para el que lo hay, y si no, inglés. `en` o `es`.",
+  "The language of the pages for whoever asks: the one chosen in the preferences, else the first their browser asks for that there is one for, else English. A code such as `es`.": "El idioma de las páginas para quien pregunta: el elegido en las preferencias, si no el primero que pide su navegador para el que lo hay, y si no, inglés. Un código como `es`.",
   "The map's bounds: latitude of the top left corner, in degrees.": "Los límites del mapa: latitud de la esquina superior izquierda, en grados.",
   "The minute of that hour.": "El minuto de esa hora.",
   "The name of the tiles in the map's layer picker.": "El nombre de las teselas en el selector de capas del mapa.",

@@ -133,16 +133,16 @@ const ROUTE_NAMES = {
 };
 
 const decimal = (value, digits = 2) => value == null ? null
-    : Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: digits});
+    : Number(value).toLocaleString(MeshI18n.locale, {maximumFractionDigits: digits});
 
 function formatDateTime(us) {
     const date = new Date(Number(us) / 1000);
-    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.language);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(MeshI18n.locale);
 }
 
 function formatTime(us) {
     const date = new Date(Number(us) / 1000);
-    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleTimeString(MeshI18n.language, {
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleTimeString(MeshI18n.locale, {
         hour: "2-digit", minute: "2-digit", second: "2-digit",
     });
 }

@@ -9,7 +9,7 @@
     let paused = false;
     let trafficState = 'loading';
     const packetTime = packet => Number(packet.first_seen_us) || 0;
-    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.language) : MeshI18n.t("Unknown time");
+    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.locale) : MeshI18n.t("Unknown time");
 
     for (const type of TYPES) byId('map-traffic-type').add(new Option(type, type));
 
@@ -41,7 +41,7 @@
             const row = document.createElement('tr'); row.className = 'mesh-traffic-row'; row.dataset.packetId = id;
             const time = document.createElement('td'); time.className = 'mesh-traffic-time c-time';
             time.textContent = packet.first_seen_us
-                ? new Date(Number(packet.first_seen_us) / 1000).toLocaleTimeString(MeshI18n.language, {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false})
+                ? new Date(Number(packet.first_seen_us) / 1000).toLocaleTimeString(MeshI18n.locale, {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false})
                 : '—';
             time.title = dateText(packet.first_seen_us);
             const packetCell = document.createElement('td'); packetCell.className = 'c-id';

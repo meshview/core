@@ -153,10 +153,15 @@ link previews in it, so that the two are told apart at a glance.
 Templates translate their strings with the `tr` filter, `{{ "Text" | tr }}`,
 from the `ui` section of the catalogs under `meshview-core/assets/lang/`, keyed
 by the English text and kept sorted; the scripts use `MeshI18n.t`, from the same
-catalogs. A test fails while a `tr` string is missing from a catalog's `ui`,
-English included, and another renders every page in every language, so a
-template Tera cannot render fails the build. Strings only a script uses are not
-seen by the first: add them by hand.
+catalogs. A new language is a new `<code>.json` there with every string of
+`en.json`, another in `assets/api-lang/` for the reference, and its own name in
+`native_name` (`src/web/api/lang.rs`); the preferences list it by itself. Dates
+and numbers are written by the browser: in `MeshI18n.locale`, never
+`MeshI18n.language`, as Chrome lacks Galician, and through `MeshI18n.named` when
+they carry words, as months, days or "ago" do. A test fails while a `tr` string
+is missing from a catalog's `ui`, English included, and another renders every
+page in every language, so a template Tera cannot render fails the build.
+Strings only a script uses are not seen by the first: add them by hand.
 
 The bundled libraries live in folders named after their version
 (`vendor/leaflet-1.9.4/`), which is what lets them be cached for good: a new

@@ -34,7 +34,7 @@ pub struct Site {
     pub domain: String,
     /// The language of the pages for whoever asks: the one chosen in the
     /// preferences, else the first their browser asks for that there is one
-    /// for, else English. `en` or `es`.
+    /// for, else English. A code such as `es`.
     #[schema(example = "en")]
     pub language: String,
     /// The site's title, for the title bar and the headers.
